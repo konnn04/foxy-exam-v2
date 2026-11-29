@@ -3,7 +3,21 @@
     # R. Realtime plane (Go services): telemetry ingest, proctor hub (WebSocket), recordings
     #    No nginx rate limit here on purpose: a whole classroom shares one NAT IP; ingest limits per attempt.
     # --------------------------------------------------------------------------
-    # never expose metrics or service-to-service endpoints through the public gateway
+    # the one service-to-service call that may come from outside: the AI supervisor agent (on a GPU box behind a
+    # tunnel) uploading a violation frame. HMAC-signed by the record service itself (RT_INTERNAL_SECRET), images only.
+    location = /rt/record/internal/v1/evidence {
+        limit_except POST { deny all; }
+        proxy_pass http://record_upstream/internal/v1/evidence$is_args$args;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $fwd_proto;
+        client_max_body_size 3m;
+    }
+
+    # never expose metrics or (other) service-to-service endpoints through the public gateway
     location ~ ^/rt/[a-z]+/(metrics|internal)(/|$) {
         return 404;
     }

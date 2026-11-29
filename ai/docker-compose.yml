@@ -3,12 +3,14 @@ services:
     build: ./face-service
     container_name: foxy-face-service
     restart: unless-stopped
+    mem_limit: ${AI_FACE_MEM:-2g}
     ports:
       - "${AI_FACE_PORT:-8090}:8090"
     environment:
       AI_TOKEN: ${AI_TOKEN:-}
-      INSIGHTFACE_MODEL: ${INSIGHTFACE_MODEL:-buffalo_s}
-      FACE_THRESHOLD: ${FACE_THRESHOLD:-0.35}
+      OMP_NUM_THREADS: ${AI_THREADS:-2}
+      FACE_MODEL: ${FACE_MODEL:-buffalo_s}
+      FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.35}
     volumes:
       - ai_models:/models
 
@@ -16,10 +18,13 @@ services:
     build: ./object-service
     container_name: foxy-object-service
     restart: unless-stopped
+    mem_limit: ${AI_OBJECT_MEM:-3g}
     ports:
       - "${AI_OBJECT_PORT:-8091}:8091"
     environment:
       AI_TOKEN: ${AI_TOKEN:-}
+      OMP_NUM_THREADS: ${AI_THREADS:-2}
+      PROHIBITED_LABELS: ${PROHIBITED_LABELS:-cell phone,laptop,book,remote,tv}
     volumes:
       - ai_models:/models
 
@@ -27,6 +32,7 @@ services:
     build: ./supervisor-agent
     container_name: foxy-supervisor-agent
     restart: unless-stopped
+    mem_limit: ${AI_AGENT_MEM:-1g}
     ports:
       - "${AI_AGENT_PORT:-8099}:8099"
     depends_on:
