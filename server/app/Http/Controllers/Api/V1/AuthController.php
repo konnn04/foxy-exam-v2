@@ -67,12 +67,15 @@ class AuthController extends Controller
         }
         $user = $userQuery->first();
 
-        if (!$user || !Hash::check($validated['password'], $user->password)) {
+        // counted before the password check; over the limit the answer is the plain "wrong credentials" one
+        $allowed = !$user || \App\Support\LoginGuard::attempt($user, (string) $request->ip());
+        if (!$allowed || !$user || !Hash::check($validated['password'], $user->password)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Tên đăng nhập hoặc mật khẩu sinh viên không chính xác.',
             ], 401);
         }
+        \App\Support\LoginGuard::succeeded($user, (string) $request->ip());
 
         // 3. Check SaaS Quota limits
         $quotaCheck = $this->quotaService->canJoinExam($exam);
@@ -92,6 +95,15 @@ class AuthController extends Controller
                 'message' => $aiCheck['message'],
                 'ai_status' => $aiCheck['status'],
             ], 503);
+        }
+
+        // the legacy exam-code sign-in opens an attempt without the server-side precheck: closed while that is required
+        if (config('foxy.precheck.required')) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'CLIENT_OUTDATED',
+                'message' => 'Cách vào thi bằng mã phòng đã ngừng. Hãy cập nhật FoxyClient, đăng nhập bằng tài khoản rồi chọn kỳ thi.',
+            ], 426);
         }
 
         // 4. Resume lượt thi đang dở, hoặc tạo lượt mới nếu còn trong hạn mức

@@ -213,8 +213,12 @@ class MonitoringController extends Controller
             'status' => 'FORCE_ENDED',
             'submitted_at' => now(),
         ]);
+        $seal = !empty(($exam->monitoring_config ?? [])['seal_after_exam']); // mass update: no model event fires
         foreach ($running as $a) {
             app(Realtime::class)->lifecycle($a, 'force_ended');
+            if ($seal) {
+                app(Realtime::class)->sealAttempt($a);
+            }
         }
         $exam->update(['status' => 'ENDED', 'end_time' => $exam->end_time && $exam->end_time->isPast() ? $exam->end_time : now()]);
 
@@ -388,6 +392,16 @@ class MonitoringController extends Controller
     }
 
     /** Subscribe-only LiveKit token so the live screen can show candidates' camera and screen. */
+    /** GET /admin/exams/{id}/heatmap.json — candidates x time: interaction intensity, violations, unusual bursts. */
+    public function heatmap(int $examId)
+    {
+        $this->guardStaff();
+        $exam = Exam::findOrFail($examId);
+        $this->tenant->enforceOwnership($exam);
+
+        return response()->json(\App\Support\ActivityHeatmap::forExam($exam));
+    }
+
     public function liveVideo(int $examId)
     {
         $this->guardStaff();
@@ -760,6 +774,8 @@ HTML;
         \App\Models\UserNotification::create([
             'user_id' => $attempt->user_id,
             'type' => 'violation_report',
+            'key' => 'violation_report.summary',
+            'params' => ['exam' => $attempt->exam->title],
             'title' => "Biên bản giám sát ca thi: {$attempt->exam->title}",
             'body' => $body,
             'url' => "/attempts/{$attempt->id}",
@@ -940,6 +956,16 @@ HTML;
             'submitted_at' => $attempt->submitted_at?->toIso8601String(),
             'device_info' => $attempt->device_info,
             'shared_device_with' => $this->sharedDevice($attempt),
+            // each lobby check of this candidate for this exam: the entries (and refusals) of the attempt
+            'prechecks' => \App\Models\ExamPrecheck::where('user_id', $attempt->user_id)->where('exam_id', $attempt->exam_id)
+                ->where(fn ($q) => $q->whereNull('exam_attempt_id')->orWhere('exam_attempt_id', $attempt->id))
+                ->latest('id')->limit(20)->get()
+                ->map(fn ($p) => [
+                    'id' => $p->id, 'at' => $p->created_at?->toIso8601String(), 'passed' => $p->passed, 'used' => $p->used_at !== null,
+                    'reasons' => $p->reasons ?? [], 'ip' => $p->ip, 'os' => $p->os_family,
+                    'vm' => $p->env['vm']['detected'] ?? false, 'vm_vendor' => $p->env['vm']['vendor'] ?? null,
+                    'remote' => $p->env['remote_session'] ?? false, 'camera' => $p->env['camera_label'] ?? null,
+                ])->all(),
             'pending_grading' => \App\Models\ExamAttemptAnswer::where('exam_attempt_id', $attempt->id)->whereNull('is_correct')
                 ->whereHas('question', fn ($q) => $q->whereIn('type', \App\Http\Controllers\Admin\GradingController::MANUAL))->count(),
             'user' => [

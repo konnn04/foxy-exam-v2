@@ -1,8 +1,12 @@
+import { translate } from "./i18n";
 import { ConnectionState, Room, RoomEvent, Track } from "livekit-client";
 
 /** Camera / microphone / screen helpers shared by the pre-exam setup and the exam windows. */
 
 export type MediaFailure = "denied" | "notfound" | "busy" | "unsupported" | "surface" | "unknown";
+
+/** Sending video to the proctors needs WebRTC. Some webviews (notably WebKitGTK builds on Linux) ship without it. */
+export const hasWebRTC = (): boolean => typeof RTCPeerConnection !== "undefined";
 
 export function explain(err: unknown): MediaFailure {
   if (err instanceof WrongSurfaceError) return "surface";
@@ -24,14 +28,8 @@ export function explain(err: unknown): MediaFailure {
   }
 }
 
-export const FAILURE_TEXT: Record<MediaFailure, string> = {
-  denied: "Quyền truy cập bị từ chối — hãy cho phép trong cài đặt quyền của hệ điều hành.",
-  notfound: "Không tìm thấy thiết bị.",
-  busy: "Thiết bị đang được ứng dụng khác sử dụng.",
-  unsupported: "Trình hiển thị không hỗ trợ tính năng này.",
-  surface: "Hãy chọn “Toàn màn hình” (Entire screen), không chia sẻ một cửa sổ hay tab.",
-  unknown: "Không mở được thiết bị.",
-};
+/** Message for a failure, in the language currently selected. */
+export const failureText = (f: MediaFailure): string => translate(`media.${f}`);
 
 const CAMERA_KEY = "foxy:camera-id";
 
@@ -58,7 +56,11 @@ export interface CameraInfo {
 /** Cameras the OS exposes. Labels stay empty until the page has been granted camera access once. */
 export async function listCameras(): Promise<CameraInfo[]> {
   const all = await navigator.mediaDevices.enumerateDevices();
-  return all.filter((d) => d.kind === "videoinput").map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` }));
+  // WebKit can list the same camera more than once under one id: keep the first, the list is rendered with the id as key
+  const seen = new Set<string>();
+  return all
+    .filter((d) => d.kind === "videoinput" && !seen.has(d.deviceId) && !!seen.add(d.deviceId))
+    .map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` }));
 }
 
 /** Opens the chosen camera (the remembered one by default); falls back to any camera if that one is gone. */

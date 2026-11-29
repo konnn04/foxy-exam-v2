@@ -96,7 +96,7 @@ export const EXAM_STATUS: Record<string, { label: string; tone: Tone }> = {
 export const KIND_META: Record<ExamKind, { label: string; desc: string; icon: typeof Code; chip: string; tone: Tone; setLabel: string }> = {
   general: {
     label: 'Thi phổ thông',
-    desc: 'Trắc nghiệm, đúng/sai, trả lời ngắn, tự luận, câu hỏi nhóm. Dùng bộ đề phổ thông.',
+    desc: 'Gồm câu trắc nghiệm, đúng/sai, trả lời ngắn và tự luận. Sử dụng một bộ đề phổ thông đã soạn sẵn.',
     icon: ListChecks,
     chip: 'bg-info/25',
     tone: 'info',
@@ -104,7 +104,7 @@ export const KIND_META: Record<ExamKind, { label: string; desc: string; icon: ty
   },
   programming: {
     label: 'Thi lập trình',
-    desc: 'Bài code chạy testcase, chấm tự động, Op-Log & phát hiện dán code. Dùng bộ bài lập trình.',
+    desc: 'Thí sinh viết chương trình và được chấm tự động. Sử dụng một bộ bài lập trình đã soạn sẵn.',
     icon: Code,
     chip: 'bg-primary/25',
     tone: 'brand',
@@ -199,10 +199,14 @@ export function useExamForm(kind: ExamKind, { courses, questionSets, defaultCour
     extra_camera_objects: pick('extra_camera_objects', false),
     extra_camera_spot_check: pick('extra_camera_spot_check', false),
     violation_clips: pick('violation_clips', false),
+    seal_after_exam: pick('seal_after_exam', false),
     prohibited_labels: pick<string[]>('prohibited_labels', PROHIBITED_DEFAULT),
     banned_apps: pick<string[]>('banned_apps', DEFAULT_BANNED_APPS_LIST),
     lock_device: pick('lock_device', true),
     offline_minutes: pick('offline_minutes', 5),
+    block_vm: pick('block_vm', true),
+    block_virtual_camera: pick('block_virtual_camera', true),
+    allowed_os: pick<string[]>('allowed_os', []),
     allowed_apps_enabled: pick('allowed_apps_enabled', false),
     allowed_apps: pick<string[]>('allowed_apps', ['devenv', 'code']),
     excluded_student_ids: (exam?.excluded_student_ids ?? []) as number[],
@@ -299,7 +303,7 @@ export function ExamFormShell({
     if (!exam) return;
     const ok = await dialog.confirm({
       title: `Xóa kỳ thi “${exam.title}”?`,
-      text: 'Kỳ thi bị gỡ khỏi lịch. Bài làm, bài nộp, Op-Log và vi phạm của thí sinh cũng bị xóa.',
+      text: 'Kỳ thi bị gỡ khỏi lịch. Bài làm, bài nộp, nhật ký gõ code và vi phạm của thí sinh cũng bị xóa.',
       warn: exam.attempts_count ? `Đã có ${exam.attempts_count} lượt làm bài sẽ bị xóa theo.` : undefined,
       tone: 'danger',
       confirmLabel: 'Xóa kỳ thi',
@@ -580,7 +584,7 @@ export function ExamMonitorStep({ page, state }: { page: ExamFormPageProps; stat
           onChange={applyLevel}
           options={[
             { value: 'none', label: 'Cơ bản', desc: 'Chỉ theo dõi chuyển tab / cửa sổ.' },
-            { value: 'standard', label: 'Tiêu chuẩn', desc: isCode ? 'Chuyển tab, khuôn mặt, chặn dán, Op-Log.' : 'Chuyển tab, xác thực khuôn mặt.' },
+            { value: 'standard', label: 'Tiêu chuẩn', desc: isCode ? 'Chuyển tab, khuôn mặt, chặn dán, ghi lại quá trình gõ code.' : 'Chuyển tab, xác thực khuôn mặt.' },
             { value: 'strict', label: 'Nghiêm ngặt', desc: 'Bật tất cả tùy chọn giám sát.' },
             { value: 'custom', label: 'Tùy chỉnh', desc: 'Tự chọn các tùy chọn giám sát theo nhu cầu.' },
           ]}
@@ -627,7 +631,7 @@ export function ExamMonitorStep({ page, state }: { page: ExamFormPageProps; stat
               { key: 'paste', label: 'Chặn sao chép / dán', desc: 'Chặn copy, cut, paste, kéo thả văn bản — kể cả 1 ký tự · BULK_PASTE', checked: form.prevent_paste, onChange: (v: boolean) => flipMon('prevent_paste', v) },
               ...(isCode
                 ? [
-                    { key: 'ks', label: 'Ghi Op-Log từng phím', desc: 'Phát lại quá trình gõ', checked: form.track_keystroke, onChange: (v: boolean) => flipMon('track_keystroke', v) },
+                    { key: 'ks', label: 'Ghi lại từng phím gõ', desc: 'Phát lại quá trình gõ', checked: form.track_keystroke, onChange: (v: boolean) => flipMon('track_keystroke', v) },
                   ]
                 : [{ key: 'mic', label: 'Bật micro', desc: 'Phát hiện tiếng nói · bắt buộc cho phần Nói', checked: form.require_mic, onChange: (v: boolean) => flipMon('require_mic', v) }]),
               { key: 'screen', label: 'Bắt buộc chia sẻ màn hình', desc: 'Dừng chia sẻ giữa giờ thi thì bài bị che cho tới khi bật lại', checked: form.require_screen, onChange: (v: boolean) => state.set('require_screen', v) },
@@ -639,6 +643,20 @@ export function ExamMonitorStep({ page, state }: { page: ExamFormPageProps; stat
                 onChange: (v: boolean) => state.set('lock_device', v),
               },
               {
+                key: 'block_vm',
+                label: 'Chặn máy ảo',
+                desc: 'Không cho vào thi trên VMware, VirtualBox, Hyper-V, QEMU, Parallels… (máy chủ kiểm tra ở bước precheck). Điều khiển từ xa luôn bị chặn',
+                checked: form.block_vm,
+                onChange: (v: boolean) => state.set('block_vm', v),
+              },
+              {
+                key: 'block_virtual_camera',
+                label: 'Chặn camera ảo',
+                desc: 'OBS Virtual Camera, ManyCam, DroidCam, Iriun, NVIDIA Broadcast… không được dùng làm camera thi',
+                checked: form.block_virtual_camera,
+                onChange: (v: boolean) => state.set('block_virtual_camera', v),
+              },
+              {
                 key: 'clips',
                 label: 'Quay clip quanh vi phạm',
                 desc: 'Máy thí sinh tự quay khoảng 10 giây (5 giây trước, 5 giây sau) camera và màn hình rồi tải lên. Cần bật camera hoặc chia sẻ màn hình',
@@ -646,8 +664,22 @@ export function ExamMonitorStep({ page, state }: { page: ExamFormPageProps; stat
                 disabled: !form.ai_face_check && !form.require_screen,
                 onChange: (v: boolean) => state.set('violation_clips', v),
               },
+              {
+                key: 'seal',
+                label: 'Mã hóa video và minh chứng sau khi thi',
+                desc: 'Khi thí sinh nộp bài, video ghi hình và ảnh/clip minh chứng được mã hóa trên máy chủ. Giám thị vẫn xem lại bình thường trong trang quản trị',
+                checked: form.seal_after_exam,
+                onChange: (v: boolean) => state.set('seal_after_exam', v),
+              },
             ]}
           />
+          <div className="flex flex-col gap-2 border-t border-border py-3.5">
+            <div>
+              <div className="text-sm font-medium">Hệ điều hành được phép</div>
+              <div className="text-xs text-muted-foreground">Máy chủ từ chối ở bước precheck nếu máy thí sinh dùng hệ điều hành khác. Không chọn gì = cho phép tất cả.</div>
+            </div>
+            <OsPicker value={form.allowed_os} onChange={(v) => state.set('allowed_os', v)} />
+          </div>
           {(form.ai_objects || form.extra_camera_objects) && (
             <div className="flex flex-col gap-2 border-t border-border py-3.5">
               <div>
@@ -917,5 +949,34 @@ export function AttemptsField({ state }: { state: ExamFormState }) {
         onChange={(e) => state.set('max_attempts', e.target.value ? Number(e.target.value) : null)}
       />
     </Field>
+  );
+}
+
+export const EXAM_OS: [string, string][] = [
+  ['windows', 'Windows'],
+  ['macos', 'macOS'],
+  ['linux', 'Linux'],
+];
+
+/** Which operating systems may sit the exam; none selected = any. */
+export function OsPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {EXAM_OS.map(([v, label]) => {
+        const on = value.includes(v);
+        return (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(on ? value.filter((x) => x !== v) : [...value, v])}
+            className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition ${on ? 'border-primary bg-primary/10 font-medium text-foreground' : 'border-border text-muted-foreground hover:bg-muted'}`}
+          >
+            {label}
+          </button>
+        );
+      })}
+      <span className="text-xs text-muted-foreground">{value.length === 0 || value.length === 3 ? 'Mọi hệ điều hành' : `Chỉ ${value.map((v) => EXAM_OS.find((o) => o[0] === v)?.[1]).join(', ')}`}</span>
+    </div>
   );
 }

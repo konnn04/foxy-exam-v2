@@ -40,12 +40,15 @@ class AuthController extends Controller
               ->orWhere('username', $loginIdentifier);
         })->first();
 
-        if (!$user || !Hash::check($password, $user->password)) {
+        // counted before the password check; over the limit the answer is the plain "wrong credentials" one
+        $allowed = !$user || \App\Support\LoginGuard::attempt($user, (string) $request->ip());
+        if (!$allowed || !$user || !Hash::check($password, $user->password)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Tên đăng nhập hoặc mật khẩu không chính xác.',
             ], 401);
         }
+        \App\Support\LoginGuard::succeeded($user, (string) $request->ip());
 
         if ($user->role !== 'STUDENT') {
             return response()->json([

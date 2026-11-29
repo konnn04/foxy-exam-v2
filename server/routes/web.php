@@ -57,6 +57,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/notifications/read', [\App\Http\Controllers\NotificationController::class, 'read']);
 });
 
+// SEO: crawlers only see the public marketing pages (public/robots.txt was removed so this route answers)
+Route::get('/robots.txt', [\App\Http\Controllers\SeoController::class, 'robots']);
+Route::get('/sitemap.xml', [\App\Http\Controllers\SeoController::class, 'sitemap']);
+
 // 1. Landing Page & Dedicated Public Pages
 Route::get('/', function () {
     $plans = Plan::where('is_active', true)->get();
@@ -66,6 +70,7 @@ Route::get('/', function () {
 })->name('landing');
 
 Route::post('/pilot-requests', [\App\Http\Controllers\PilotRequestController::class, 'store'])->middleware('throttle:6,1')->name('pilot.store');
+Route::post('/chat', [\App\Http\Controllers\LandingChatController::class, 'chat'])->middleware('throttle:15,1')->name('landing.chat');
 
 Route::get('/features', fn () => Inertia::render('Public/Features'))->name('features');
 Route::get('/pricing', function () {
@@ -140,7 +145,7 @@ Route::post('/login', function (Request $request) {
     return back()->withErrors([
         'username' => 'Tên đăng nhập hoặc mật khẩu không chính xác.',
     ]);
-});
+})->middleware('throttle:login');
 
 Route::post('/logout', function (Request $request) {
     \App\Support\Audit::record('auth.logout', 'Đăng xuất');
@@ -151,7 +156,7 @@ Route::post('/logout', function (Request $request) {
     return redirect('/login');
 })->name('logout');
 
-Route::post('/oauth/token', [\App\Http\Controllers\Api\V1\Auth\AuthController::class, 'login']);
+Route::post('/oauth/token', [\App\Http\Controllers\Api\V1\Auth\AuthController::class, 'login'])->middleware('throttle:login');
 
 // 4. Admin Portal (/admin - Root Admin & Org Admin)
 Route::middleware(['auth'])->group(function () {
@@ -2042,7 +2047,10 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/platform', [\App\Http\Controllers\Admin\PlatformController::class, 'overview']);
     Route::get('/platform/health', [\App\Http\Controllers\Admin\PlatformController::class, 'health']);
     Route::get('/platform/health.json', [\App\Http\Controllers\Admin\PlatformController::class, 'healthJson']);
+    Route::get('/platform/services', [\App\Http\Controllers\Admin\PlatformController::class, 'services']);
+    Route::post('/platform/services', [\App\Http\Controllers\Admin\PlatformController::class, 'updateServices']);
     Route::get('/leads', [\App\Http\Controllers\Admin\LeadController::class, 'index']);
+    Route::post('/leads/questions/{id}/resolve', [\App\Http\Controllers\Admin\LeadController::class, 'resolveQuestion'])->whereNumber('id');
     Route::post('/leads/{id}', [\App\Http\Controllers\Admin\LeadController::class, 'update'])->whereNumber('id');
     Route::get('/audit-log', [\App\Http\Controllers\Admin\AuditLogController::class, 'index']);
     Route::get('/announcements', [\App\Http\Controllers\Admin\AnnouncementController::class, 'index']);
@@ -2092,6 +2100,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/exams/{id}/realtime', [\App\Http\Controllers\Admin\MonitoringController::class, 'realtime'])->whereNumber('id');
     Route::get('/exams/{id}/violations', [\App\Http\Controllers\Admin\MonitoringController::class, 'violationsPage'])->whereNumber('id');
     Route::get('/exams/{id}/live-video', [\App\Http\Controllers\Admin\MonitoringController::class, 'liveVideo'])->whereNumber('id');
+    Route::get('/exams/{id}/heatmap.json', [\App\Http\Controllers\Admin\MonitoringController::class, 'heatmap'])->whereNumber('id');
     Route::get('/attempts/{id}/live-video', [\App\Http\Controllers\Admin\MonitoringController::class, 'attemptLiveVideo'])->whereNumber('id');
     Route::post('/attempts/{id}/force-end', [\App\Http\Controllers\Admin\MonitoringController::class, 'forceEndAttempt'])->whereNumber('id');
     Route::post('/attempts/{id}/command', [\App\Http\Controllers\Admin\MonitoringController::class, 'commandAttempt'])->whereNumber('id');

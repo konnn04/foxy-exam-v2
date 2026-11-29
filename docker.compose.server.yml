@@ -49,7 +49,6 @@ services:
       QUEUE_CONNECTION: sync
       RUN_MIGRATIONS: "true"
       RUN_SEED: ${RUN_SEED:-true}
-      AI_WORKER_URL: ${AI_WORKER_URL:-}
       AI_WORKER_TIMEOUT: ${AI_WORKER_TIMEOUT:-2}
       AI_ENFORCE: ${AI_ENFORCE:-false}
       RT_JWT_SECRET: ${SERVICE_PASSWORD_64_RTJWT}
@@ -61,6 +60,7 @@ services:
       RT_RECORD_INTERNAL_URL: http://record:8083
       AI_FACE_URL: ${AI_FACE_URL:-}
       AI_OBJECT_URL: ${AI_OBJECT_URL:-}
+      AI_AGENT_URL: ${AI_AGENT_URL:-}
       AI_TOKEN: ${AI_TOKEN:-}
       LIVEKIT_PUBLIC_URL: wss://${SERVICE_FQDN_LIVEKIT}
       LIVEKIT_API_KEY: foxy
@@ -129,6 +129,11 @@ services:
       RECORD_DB_DRIVER: pgx
       RECORD_DB_DSN: postgres://${DB_USERNAME:-foxy}:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/foxy_record?sslmode=disable
       RECORD_RETENTION_DAYS: ${RECORD_RETENTION_DAYS:-0}
+      # Encrypt an attempt's recordings/evidence after the exam (exam option). base64 of 32 bytes; empty = off.
+      # BACK IT UP: without it, sealed files can never be read again.
+      RECORD_SEAL_KEY: ${RECORD_SEAL_KEY:-}
+      # sealed files are played through this service, decrypted on the fly
+      RECORD_PUBLIC_URL: https://${SERVICE_FQDN_GATEWAY}/rt/record
       S3_ENDPOINT: s3:9000
       S3_PUBLIC_ENDPOINT: ${SERVICE_FQDN_S3}
       S3_PUBLIC_SSL: "true"
@@ -180,6 +185,11 @@ services:
           address: redis:6379
         health_port: 8080
         log_level: info
+        # Recordings use Track Egress (the encoded stream is copied, not transcoded), which costs almost no CPU.
+        # Egress admits jobs by "cost" against the machine's cores; the default cost per track job would cap a
+        # 4-core box at a handful of streams, so declare the real (tiny) cost.
+        cpu_cost:
+          track_cpu_cost: 0.1
     depends_on:
       - livekit
       - s3

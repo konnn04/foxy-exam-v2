@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
  *   ai_face_check  (camera + on-device MediaPipe)   -> ai_identity (face service), ai_objects (object service)
  *   extra_camera   (phone: off | optional | required) -> extra_camera_objects, extra_camera_spot_check
  *   violation_clips (client records ~10 s of camera + screen around a violation) -> needs the camera check or the screen share
+ *   seal_after_exam (encrypt the attempt's recordings / evidence once it ends) -> independent; needs RECORD_SEAL_KEY on the record service
  */
 final class MonitoringConfig
 {
@@ -21,12 +22,17 @@ final class MonitoringConfig
         'extra_camera_objects' => ['nullable', 'boolean'],
         'extra_camera_spot_check' => ['nullable', 'boolean'],
         'violation_clips' => ['nullable', 'boolean'],
+        'seal_after_exam' => ['nullable', 'boolean'],
         'prohibited_labels' => ['nullable', 'array', 'max:20'],
         'prohibited_labels.*' => ['string', 'in:cell phone,laptop,book,remote,tv,keyboard,mouse,backpack,handbag,scissors'],
         'banned_apps' => ['nullable', 'array', 'max:50'],
         'banned_apps.*' => ['string', 'max:60', 'regex:/^[A-Za-z0-9._*-]+$/'],
         'lock_device' => ['nullable', 'boolean'],
         'offline_minutes' => ['nullable', 'integer', 'min:0', 'max:60'],
+        'block_vm' => ['nullable', 'boolean'],
+        'block_virtual_camera' => ['nullable', 'boolean'],
+        'allowed_os' => ['nullable', 'array', 'max:3'],
+        'allowed_os.*' => ['string', 'in:windows,macos,linux'],
     ];
 
     /** Minutes without a sign of life before an attempt is closed as absent; 0 = never. */
@@ -42,10 +48,18 @@ final class MonitoringConfig
     /** Copies the AI / extra-camera / banned_apps / lock_device options of a validated request into the config and applies the dependencies. */
     public static function fromRequest(array $config, array $validated): array
     {
-        foreach (['ai_identity', 'ai_objects', 'extra_camera_objects', 'extra_camera_spot_check', 'violation_clips', 'lock_device'] as $k) {
+        foreach (['ai_identity', 'ai_objects', 'extra_camera_objects', 'extra_camera_spot_check', 'violation_clips', 'lock_device', 'seal_after_exam'] as $k) {
             $config[$k] = (bool) ($validated[$k] ?? false);
         }
 
+        foreach (['block_vm', 'block_virtual_camera'] as $k) {
+            if (array_key_exists($k, $validated) && $validated[$k] !== null) {
+                $config[$k] = (bool) $validated[$k];
+            }
+        }
+        if (array_key_exists('allowed_os', $validated)) {
+            $config['allowed_os'] = (array) ($validated['allowed_os'] ?? []);
+        }
         if (array_key_exists('offline_minutes', $validated) && $validated['offline_minutes'] !== null) {
             $config['offline_minutes'] = (int) $validated['offline_minutes'];
         }
@@ -73,7 +87,13 @@ final class MonitoringConfig
         $c['prohibited_labels'] = $c['ai_objects'] || $c['extra_camera_objects'] ? ProhibitedObjects::clean($c['prohibited_labels'] ?? []) : [];
         $c['violation_clips'] = ($camera || !empty($c['require_screen'])) && !empty($c['violation_clips']);
         $c['lock_device'] = !empty($c['lock_device']);
+        $c['seal_after_exam'] = !empty($c['seal_after_exam']);
         $c['offline_minutes'] = self::offlineMinutes($c);
+        // machine policy: VM and virtual cameras are refused unless an exam turns that off; [] = any OS
+        $c['block_vm'] = (bool) ($c['block_vm'] ?? true);
+        $c['block_virtual_camera'] = (bool) ($c['block_virtual_camera'] ?? true);
+        $os = array_values(array_unique(array_intersect((array) ($c['allowed_os'] ?? []), ['windows', 'macos', 'linux'])));
+        $c['allowed_os'] = count($os) === 3 ? [] : $os;
         $c['banned_apps'] = array_values(array_unique(array_filter(array_map(
             fn ($v) => strtolower(trim(preg_replace('/\.exe$/i', '', (string) $v))),
             (array) ($c['banned_apps'] ?? [])

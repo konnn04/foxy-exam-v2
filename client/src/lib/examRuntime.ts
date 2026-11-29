@@ -1,17 +1,18 @@
+import { diag } from "./diag";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import QRCode from "qrcode";
-import { getMobileViewer, issueMobileCamera, reportProcesses, verifyMobileLayout, type MonitoringConfig } from "./api";
+import { PRECHECK_EVENT, getMobileViewer, issueMobileCamera, reportProcesses, verifyMobileLayout, type MonitoringConfig, type ViolationType } from "./api";
 import { getProcesses, killProcess } from "./monitor";
 import { getSession } from "./session";
 import { PhoneFeed, type PhoneState } from "./phoneFeed";
 import { bypass } from "./dev";
 import { useExamGuard } from "./examGuard";
 import { getLobbyMedia, releaseLobbyMedia, savePendingExam, setLobbyMedia } from "./lobbyMedia";
-import { LiveKitPublisher, explain, FAILURE_TEXT, getPreferredCamera, onTrackEnded, openCamera, openScreen, stopStream } from "./media";
+import { LiveKitPublisher, explain, failureText, getPreferredCamera, onTrackEnded, openCamera, openScreen, stopStream } from "./media";
 import { RealtimeClient, type RtCommand, type RtStatus } from "./realtime";
-import { releaseEvidence } from "./evidence";
-import { startClipRecorder, stopClipRecorder } from "./clipRecorder";
+import { releaseEvidence, shootClip, startFrameCache } from "./evidence";
+import { clipRecorderActive, startClipRecorder, stopClipRecorder } from "./clipRecorder";
 import { systemLoad } from "./sysinfo";
 import { FaceMonitor, type VisionSample } from "./vision";
 import { isLookingAway } from "./vision-core";
@@ -99,6 +100,8 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     }
   }, []);
 
+  // the command handler below runs inside the client it belongs to: it reaches the instance through this ref
+  const clientRef = useRef<RealtimeClient | null>(null);
   const client = useMemo(
     () =>
       new RealtimeClient({
@@ -112,6 +115,9 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           else if (cmd.type === "CHAT") setChatIn({ id: cmd.id, message: cmd.message ?? "" });
           else if (cmd.type === "REQ_PROCESSES") {
             void syncProcesses();
+          } else if (cmd.type === "CLIP" && cmd.violation_type && cmd.violation_at) {
+            // the AI on the server saw something: the seconds before it are only in this app's rolling buffer
+            if (clipRecorderActive()) void shootClip(clientRef.current!, cmd.violation_type as ViolationType, cmd.violation_at).catch(() => undefined);
           } else if (cmd.type === "KILL_PROCESS" && typeof cmd.pid === "number") {
             const pid = cmd.pid;
             const name = cmd.name;
@@ -123,6 +129,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       }),
     [syncProcesses],
   );
+  clientRef.current = client;
 
   const guard = useExamGuard(config, client);
   const needCamera = Boolean(config?.ai_face_check) && !bypass("camera");
@@ -157,18 +164,32 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       vision.current = null;
       // the config may still be the previous render's: read the latest one. A dev camera bypass only means "not required" - a camera that is open is still analysed
       if (!cfgRef.current?.ai_face_check) return;
+      let gotSample = false;
       const m = new FaceMonitor(
         (s) => {
+          gotSample = true;
           setSample(s);
           client.setState({ attention: s.attention, faces: s.faces });
         },
         (e) => guard.report(e.kind, e.severity, e.message, { seconds: e.seconds }),
       );
       try {
+        // detection that keeps failing, or never produces a single reading, must say so instead of showing "starting…" forever
+        const off = (why: string) => {
+          if (vision.current !== m) return;
+          m.stop();
+          vision.current = null;
+          setSample(null);
+          setVisionError(why);
+        };
+        m.onFailure = (e) => off(e instanceof Error ? e.message : "detection failed");
         const delegate = await m.start(stream);
         console.info(`[vision] MediaPipe chạy bằng ${delegate}`);
         vision.current = m;
         setVisionError(null);
+        window.setTimeout(() => {
+          if (!gotSample) off("no reading after 15s");
+        }, 15_000);
       } catch (err) {
         // the exam goes on; the proctor still sees the camera, only the on-device analysis is off
         m.stop();
@@ -244,6 +265,12 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
             setPhoneIssue(sig.tiltWarning);
             if (throttle("tilt", 25_000)) {
               guard.report("PHONE_ORIENTATION_INVALID", "MEDIUM", "Điện thoại giám sát phụ bị đặt nằm phẳng trên mặt bàn (úp/ngửa)");
+            }
+          } else if (sig.type === "PHONE_MOVED" || sig.moving) {
+            // the phone was picked up or carried: the layout checked in the lobby no longer holds
+            setPhoneIssue("Điện thoại phụ vừa bị di chuyển. Đặt lại đứng yên đúng góc rồi bấm “Kiểm tra lại góc đặt”.");
+            if (throttle("moved", 30_000)) {
+              guard.report("PHONE_MOVED", "MEDIUM", "Điện thoại giám sát phụ bị cầm lên hoặc di chuyển trong giờ thi");
             }
           }
         },
@@ -367,9 +394,17 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       const sample = () => void systemLoad().then((l) => client.setState({ cpu: l.cpu, ram: l.ram })).catch(() => undefined);
       sample();
       loadTimer.current = window.setInterval(sample, 5000);
-      if (cfgRef.current?.violation_clips && live) startClipRecorder({ camera: !!media.camera && !!cfgRef.current.ai_face_check, screen: !!media.screen });
+      if (cfgRef.current?.violation_clips && live) {
+        // clips only serve AI violations, so the camera is buffered only when the AI face check is on
+        startClipRecorder({ camera: !!media.camera && !!cfgRef.current.ai_face_check, screen: !!media.screen });
+        diag(`clips: recorder camera=${!!media.camera} screen=${!!media.screen}`);
+      } else {
+        diag(`clips: recorder off (violation_clips=${!!cfgRef.current?.violation_clips} realtime=${live})`);
+      }
+      startFrameCache();
 
       const lk = live ? client.livekit : null;
+      diag(`livekit: realtime=${live ? "up" : "down(REST fallback)"} credentials=${lk ? "yes" : "no"} camera=${!!media.camera} screen=${!!media.screen}`);
       if (lk && (media.camera || media.screen)) {
         try {
           const pub = new LiveKitPublisher(setMediaState);
@@ -382,6 +417,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           publisher.current = pub;
         } catch (err) {
           console.warn("[runtime] LiveKit publish failed (exam continues, telemetry still flows):", err);
+          diag(`livekit: publish failed (RTCPeerConnection ${typeof RTCPeerConnection === "undefined" ? "MISSING in this webview" : "available"}): ${err instanceof Error ? err.message : String(err)}`);
           setMediaState("disconnected");
         }
       }
@@ -441,7 +477,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       watchTracks();
       void startVision(s);
     } catch (e) {
-      setRestoreError(FAILURE_TEXT[explain(e)]);
+      setRestoreError(failureText(explain(e)));
     }
   }, [client, guard, startVision, watchTracks]);
 
@@ -456,7 +492,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       client.setState({ screen: true });
       watchTracks();
     } catch (e) {
-      setRestoreError(FAILURE_TEXT[explain(e)]);
+      setRestoreError(failureText(explain(e)));
     }
   }, [client, watchTracks]);
 
@@ -492,6 +528,16 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     }, 1000);
     return () => window.clearInterval(t);
   }, [status]);
+  // the server refused this window's session key (machine restarted, another window or machine took over)
+  const [sessionStale, setSessionStale] = useState(false);
+  useEffect(() => {
+    const on = () => {
+      setSessionStale(true);
+      setRecheckNeeded(true);
+    };
+    window.addEventListener(PRECHECK_EVENT, on);
+    return () => window.removeEventListener(PRECHECK_EVENT, on);
+  }, []);
   useEffect(() => {
     if (offlineFor === 0 && wasOffline && status === "live") {
       setWasOffline(false);
@@ -521,7 +567,12 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
   const needPhone = cfgRef.current?.extra_camera === "required";
   const blocker =
     recheckNeeded && active.current
-      ? ({ kind: "recheck", text: "Mạng vừa kết nối lại sau khi gián đoạn. Theo quy chế thi, bạn bắt buộc thực hiện kiểm tra lại thiết bị (precheck) để tiếp tục làm bài." } as const)
+      ? ({
+          kind: "recheck",
+          text: sessionStale
+            ? "Phiên làm bài đã được mở lại ở nơi khác hoặc sau khi khởi động lại máy. Hãy kiểm tra lại thiết bị (precheck) để tiếp tục; câu trả lời chưa gửi vẫn được giữ."
+            : "Mạng vừa kết nối lại sau khi gián đoạn. Theo quy chế thi, bạn bắt buộc thực hiện kiểm tra lại thiết bị (precheck) để tiếp tục làm bài.",
+        } as const)
       : needCamera && camera === "lost"
         ? ({ kind: "camera", text: "Camera đã bị tắt. Bật lại camera để tiếp tục làm bài." } as const)
         : needScreen && screen === "lost"
