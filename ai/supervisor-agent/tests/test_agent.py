@@ -6,7 +6,7 @@ import httpx
 import numpy as np
 import pytest
 
-from agent.clients import AI, AttemptInfo, Core
+from agent.clients import AI, AttemptInfo, Core, best_similarity
 from agent.config import Config
 from agent.frames import Throttle, annotate_boxes, to_jpeg
 from agent.pipeline import Pipeline
@@ -108,9 +108,13 @@ class FakeCore:
     def __init__(self):
         self.violations: list[tuple] = []
         self.uploads = 0
+        self.embeddings: list[np.ndarray] = []
 
     async def face_reference(self, attempt_id):
         return b"reference-photo"
+
+    async def face_embeddings(self, attempt_id):
+        return list(self.embeddings)
 
     async def upload_evidence(self, inf, jpeg):
         self.uploads += 1
@@ -214,6 +218,43 @@ async def test_the_same_person_and_frames_without_a_single_face_raise_nothing():
     p, core, ai, run, _ = pipeline(ai_objects=False)
     ai.embeddings = [(1, np.asarray([1.0, 0.0])), (1, np.asarray([0.99, 0.05])), (0, None), (2, np.asarray([0.0, 1.0])), (1, np.asarray([1.0, 0.0]))]
     assert await run(n=4) == []
+
+
+@pytest.mark.asyncio
+async def test_a_face_close_to_any_enrolled_angle_is_the_same_person():
+    p, core, ai, run, _ = pipeline(ai_objects=False)
+    # the frontal photo plus a turned-head angle from the phone enrolment
+    core.embeddings = [np.asarray([0.0, 1.0])]
+    ai.embeddings = [(1, np.asarray([1.0, 0.0]))] + [(1, np.asarray([0.1, 1.0]))] * 5
+    assert await run(n=5) == []
+
+
+@pytest.mark.asyncio
+async def test_a_stranger_is_far_from_every_angle():
+    p, core, ai, run, _ = pipeline(ai_objects=False)
+    core.embeddings = [np.asarray([0.0, 1.0]), np.asarray([0.7, 0.7])]
+    ai.embeddings = [(1, np.asarray([1.0, 0.0]))] + [(1, np.asarray([-1.0, -0.2]))] * 5
+    assert await run(n=3) == ["FACE_MISMATCH"]
+
+
+def test_references_of_another_face_model_are_skipped():
+    refs = [np.asarray([1.0, 0.0, 0.0]), np.asarray([1.0, 0.0])]
+    assert best_similarity(refs, np.asarray([1.0, 0.0])) == pytest.approx(1.0)
+    assert best_similarity([np.asarray([1.0, 0.0, 0.0])], np.asarray([1.0, 0.0])) is None
+
+
+@pytest.mark.asyncio
+async def test_the_core_returns_the_enrolled_angles_or_nothing():
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.headers[SIGNATURE]
+        if req.url.path.endswith("/7/face-embeddings"):
+            return httpx.Response(200, json={"embeddings": [[1.0, 0.0], [0.0, 1.0]], "count": 2})
+        return httpx.Response(404, json={"message": "no embeddings"})
+
+    core = Core(CFG, httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    got = await core.face_embeddings(7)
+    assert [e.tolist() for e in got] == [[1.0, 0.0], [0.0, 1.0]]
+    assert await core.face_embeddings(8) == []
 
 
 @pytest.mark.asyncio

@@ -72,7 +72,7 @@ Một tính năng AI chỉ bật được khi dịch vụ của nó trả lời 
 
 ## Sinh trắc học khuôn mặt
 
-Xác thực sinh viên so camera với ảnh tham chiếu của chính sinh viên (`users.face_photo`, lưu riêng tư, không bao giờ công khai). Sinh viên chưa có ảnh được yêu cầu đăng ký ở phòng chờ (`POST /student/face/enroll`, dịch vụ khuôn mặt phải thấy đúng một mặt rõ); đăng ký xong ảnh bị **khoá** để không đổi giữa chừng. Giảng viên xem, tải ảnh lên thay, khoá/mở khoá hoặc xoá ở trang người dùng (`/admin/users/{id}`); form kỳ thi cho biết khóa học có bao nhiêu sinh viên đã đăng ký.
+Xác thực sinh viên so camera với ảnh tham chiếu của chính sinh viên (`users.face_photo`, lưu riêng tư, không bao giờ công khai). Sinh viên chưa có ảnh được yêu cầu đăng ký bằng điện thoại: phòng chờ hiện mã QR tới trang `/m/face/{token}` chụp nhiều góc (xem `SYSTEM_GUIDE.md` §9; webcam không còn dùng để đăng ký); đăng ký xong ảnh bị **khoá** để không đổi giữa chừng. Giảng viên xem, tải ảnh lên thay, khoá/mở khoá hoặc xoá ở trang người dùng (`/admin/users/{id}`); form kỳ thi cho biết khóa học có bao nhiêu sinh viên đã đăng ký.
 
 ## Phân tích ánh mắt và tốc độ MediaPipe
 

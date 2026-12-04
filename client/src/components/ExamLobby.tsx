@@ -3,10 +3,9 @@ import { Camera, Check, Cpu, HardDrive, Loader2, Mic, Monitor, MonitorUp, QrCode
 import { Badge, Button, cx } from "./ui";
 import { DevPanel } from "./DevPanel";
 import { usePhoneCamera } from "../lib/phoneCamera";
-import { ApiError, enrollFace, getExam, getFaceChange, getFacePhoneLink, getFaceStatus, getHealth, requestFaceChange, startExam, submitPrecheck, type ExamDetail } from "../lib/api";
+import { ApiError, getExam, getFaceChange, getFacePhoneLink, getFaceStatus, getHealth, requestFaceChange, startExam, submitPrecheck, type ExamDetail } from "../lib/api";
 import { envCheck, isVirtualCamera, virtualCameraNames, type EnvCheck } from "../lib/environment";
 import QRCode from "qrcode";
-import { captureFrame } from "../lib/evidence";
 import { activeBypasses, bypass, IS_DEV } from "../lib/dev";
 import { clearPendingExam, getLobbyMedia, releaseLobbyMedia, setLobbyMedia, type PendingExam } from "../lib/lobbyMedia";
 import { explain, failureText, hasWebRTC, listCameras, micMeter, openCamera, openMic, openScreen, setPreferredCamera, getPreferredCamera, stopStream, type CameraInfo } from "../lib/media";
@@ -83,7 +82,6 @@ export default function ExamLobby({
   const wantPhone = (cfg?.extra_camera ?? "off") !== "off";
   const needPhone = cfg?.extra_camera === "required";
   const blockVirtualCamera = (cfg?.block_virtual_camera ?? true) && !bypass("camera");
-  const [enrolling, setEnrolling] = useState(false);
   const phone = usePhoneCamera(pending.id);
 
   const attachPreview = useCallback((s: MediaStream | null) => {
@@ -444,8 +442,10 @@ export default function ExamLobby({
     return () => window.clearTimeout(t);
   }, [phone.link, phone.layout, phone.checkLayout]);
 
-  // face enrolment from the phone: a single-use QR; the lobby checks the status (every few seconds, only while the QR is open)
-  const [faceQr, setFaceQr] = useState<string | null>(null);
+  // face enrolment happens on the phone only: a single-use QR; the lobby checks the status every few seconds while the QR is open
+  const [faceQr, setFaceQr] = useState<{ image: string; url: string; expiresAt: number } | null>(null);
+  const [faceQrExpired, setFaceQrExpired] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
   const [changeReason, setChangeReason] = useState("");
   const [changeState, setChangeState] = useState<string | null>(null);
@@ -467,7 +467,10 @@ export default function ExamLobby({
         })
         .catch(() => {});
     }, 3000);
-    const stop = window.setTimeout(() => setFaceQr(null), 10 * 60_000);
+    const stop = window.setTimeout(() => {
+      setFaceQr(null);
+      setFaceQrExpired(true);
+    }, Math.max(0, faceQr.expiresAt - Date.now()));
     return () => {
       window.clearInterval(poll);
       window.clearTimeout(stop);
@@ -477,7 +480,10 @@ export default function ExamLobby({
   const openPhoneEnroll = useCallback(async () => {
     try {
       const r = await getFacePhoneLink();
-      setFaceQr(await QRCode.toDataURL(r.data.url, { margin: 1, width: 264 }));
+      const expires = Date.parse(r.data.expires_at);
+      setFaceQr({ image: await QRCode.toDataURL(r.data.url, { margin: 1, width: 264 }), url: r.data.url, expiresAt: Number.isFinite(expires) ? expires : Date.now() + 15 * 60_000 });
+      setFaceQrExpired(false);
+      setCopied(false);
     } catch (e) {
       void dialog.alert({ title: t("lobby.dlg.qrFailTitle"), text: errorText(e, t("lobby.dlg.retryLater")), tone: "danger" });
     }
@@ -495,20 +501,24 @@ export default function ExamLobby({
     }
   }, [changeReason]);
 
-  const enroll = useCallback(async () => {
-    setEnrolling(true);
-    try {
-      const blob = await captureFrame("camera");
-      if (!blob) throw new Error(t("lobby.dlg.noFrame"));
-      await enrollFace(blob);
-      set("enroll", { level: "ok", detail: t("lobby.enroll.done"), required: true });
-      void dialog.alert({ title: t("lobby.dlg.enrolledTitle"), text: t("lobby.dlg.enrolledText"), tone: "success" });
-    } catch (e) {
-      void dialog.alert({ title: t("lobby.dlg.enrollFailTitle"), text: errorText(e, t("lobby.dlg.retryLater")), tone: "danger" });
-    } finally {
-      setEnrolling(false);
+  // the QR appears by itself when the exam verifies identity and no face is on file
+  const autoFaceQr = useRef(false);
+  useEffect(() => {
+    if (wantIdentity && checks.enroll.level === "fail" && checks.enroll.detail === t("lobby.enroll.missing") && !autoFaceQr.current) {
+      autoFaceQr.current = true;
+      void openPhoneEnroll();
     }
-  }, [set]);
+  }, [wantIdentity, checks.enroll.level, checks.enroll.detail, openPhoneEnroll]);
+
+  const copyFaceLink = useCallback(async () => {
+    if (!faceQr) return;
+    try {
+      await navigator.clipboard.writeText(faceQr.url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }, [faceQr]);
 
   const blockers = ORDER.map((id) => checks[id]).filter((c) => c.required && c.level !== "ok" && c.level !== "warn");
   const checking = ORDER.some((id) => checks[id].level === "checking");
@@ -668,14 +678,11 @@ export default function ExamLobby({
                 icon={<ScanFace size={14} />}
                 action={
                   checks.enroll.level !== "ok" ? (
-                    <span className="flex gap-1.5">
-                      <Button size="sm" loading={enrolling} disabled={checks.face.level !== "ok"} onClick={() => void enroll()}>
-                        {t("lobby.enroll.register")}
-                      </Button>
+                    faceQr ? undefined : (
                       <Button size="sm" icon={<Smartphone size={12} />} onClick={() => void openPhoneEnroll()}>
                         {t("lobby.enroll.byPhone")}
                       </Button>
-                    </span>
+                    )
                   ) : (
                     <Button size="sm" onClick={() => setChangeOpen((o) => !o)}>
                       {t("lobby.enroll.change")}
@@ -684,16 +691,35 @@ export default function ExamLobby({
                 }
               />
             )}
-            {wantIdentity && faceQr && (
+            {wantIdentity && faceQr && checks.enroll.level !== "ok" && (
               <li className="flex items-center gap-4 rounded-lg border border-line bg-surface p-3">
-                <img src={faceQr} alt={t("lobby.enroll.qrAlt")} className="h-[132px] w-[132px] shrink-0 rounded-md bg-white p-1" />
+                <img src={faceQr.image} alt={t("lobby.enroll.qrAlt")} className="h-[132px] w-[132px] shrink-0 rounded-md bg-white p-1" />
                 <div className="min-w-0 space-y-1 text-[11px] leading-relaxed text-muted">
                   <p className="text-xs font-medium text-fg">{t("lobby.enroll.qrTitle")}</p>
                   <p>{t("lobby.enroll.qrHelp")}</p>
-                  <button type="button" className="text-accent hover:underline" onClick={() => void openPhoneEnroll()}>
-                    {t("lobby.newCode")}
-                  </button>
+                  <p className="flex items-center gap-1.5 text-fg">
+                    <Loader2 size={11} className="animate-spin" /> {t("lobby.enroll.waiting")}
+                  </p>
+                  <p className="truncate font-mono text-[10px] text-subtle" title={faceQr.url}>
+                    {faceQr.url}
+                  </p>
+                  <span className="flex gap-3">
+                    <button type="button" className="text-accent hover:underline" onClick={() => void copyFaceLink()}>
+                      {copied ? t("lobby.enroll.copied") : t("lobby.enroll.copy")}
+                    </button>
+                    <button type="button" className="text-accent hover:underline" onClick={() => void openPhoneEnroll()}>
+                      {t("lobby.newCode")}
+                    </button>
+                  </span>
                 </div>
+              </li>
+            )}
+            {wantIdentity && !faceQr && faceQrExpired && checks.enroll.level !== "ok" && (
+              <li className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-muted">
+                {t("lobby.enroll.expired")}
+                <Button size="sm" icon={<QrCode size={12} />} onClick={() => void openPhoneEnroll()}>
+                  {t("lobby.newCode")}
+                </Button>
               </li>
             )}
             {wantIdentity && changeState && <li className="rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-muted">{changeState}</li>}

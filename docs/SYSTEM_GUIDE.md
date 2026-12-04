@@ -245,7 +245,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Dùng camera ảo (OBS Virtual Camera, ManyCam, DroidCam, NVIDIA Broadcast, v4l2loopback…) | Tên **camera đang dùng** khớp danh sách khoảng 30 phần mềm camera ảo. Camera ảo chỉ cài trên máy được lưu ở `exam_prechecks.env.virtual_cameras` cho giám thị, không chặn | Chặn ở phòng chờ và precheck (`block_virtual_camera`); giữa giờ bật lại camera mà ra camera ảo → `VIRTUAL_CAMERA`, vẫn che bài |
 | Dừng chia sẻ màn hình | Track màn hình dừng | Che bài + `SCREEN_SHARE_STOPPED` |
 | Nói chuyện | YAMNet (MediaPipe Audio) trên máy: điểm "giọng nói" ≥ 0,5 ở 3/5 cửa sổ ~1 s; âm thanh không rời máy | `SPEECH_DETECTED` (khi bật micro) |
-| Người khác thi hộ | Agent AI so khuôn mặt với ảnh đăng ký: lệch ở 3/5 khung hình (cosine < 0,35) | `FACE_MISMATCH` (cần bật xác thực danh tính) |
+| Người khác thi hộ | Agent AI so khuôn mặt với ảnh đăng ký và mọi góc của bộ đăng ký bằng điện thoại, lấy góc giống nhất: lệch ở 3/5 khung hình (cosine < 0,35) | `FACE_MISMATCH` (cần bật xác thực danh tính) |
 | Điện thoại, sách, laptop khác trong khung hình | Agent AI phát hiện vật thể: cùng một vật xuất hiện 2/3 khung | `PROHIBITED_DEVICE` (CRITICAL) |
 
 ### 5.4 Camera phụ (điện thoại)
@@ -379,8 +379,13 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC.
 - **Đồng ý:** thí sinh đồng ý chính sách xử lý sinh trắc học **ở mỗi lần đăng nhập**. Máy chủ ghi lại token, phiên bản chính sách, IP và thời điểm. Các API sinh trắc học từ chối khi chưa đồng ý (`403 BIOMETRIC_CONSENT_REQUIRED`). Trang chính sách: `/biometric-policy`.
 - **Ảnh khuôn mặt tham chiếu:**
   - Lưu riêng tư, không công khai.
-  - Đăng ký một lần từ webcam hoặc điện thoại (QR 10 phút); dịch vụ AI phải thấy đúng một khuôn mặt rõ.
-  - Đăng ký xong ảnh bị khoá. Đổi ảnh phải gửi yêu cầu để giảng viên duyệt.
+  - Thí sinh **chỉ đăng ký bằng điện thoại**. Phòng chờ không chụp từ webcam nữa: khi kỳ thi bật xác thực danh tính mà chưa có ảnh, mục "Khuôn mặt đăng ký" tự hiện mã QR và liên kết sao chép được, rồi hỏi trạng thái mỗi 3 giây tới khi xong hoặc mã hết hạn. `POST /student/face/enroll` trả `403 phone_only` cho sinh viên. Giảng viên vẫn tải ảnh lên thay ở trang quản trị.
+  - **Liên kết** `/m/face/{token}`: không cần đăng nhập trên điện thoại. Token ngẫu nhiên 48 ký tự, chỉ lưu bản băm SHA-256 (`face_enroll_tokens`), gắn với một sinh viên, hết hạn sau 15 phút, dùng một lần (đánh dấu khi đăng ký thành công; lần gửi lỗi không làm mất token). Tạo mã mới thì mã cũ chưa dùng bị xoá. Trang hiện tên và email đã che (`ng***@truong.edu.vn`) để sinh viên biết đúng tài khoản. Giới hạn: gửi ảnh 5 lần/phút mỗi token và 20 lần/phút mỗi IP, xem thông tin 30 lần/phút mỗi IP.
+  - **Chụp nhiều góc trên điện thoại**: MediaPipe FaceLandmarker chạy ngay trong trình duyệt điện thoại, hướng dẫn 5 bước × 2 ảnh: nhìn thẳng, quay trái, quay phải, ngẩng lên, cúi xuống. Ảnh tự chụp khi đúng một khuôn mặt, tư thế (yaw/pitch từ ma trận biến đổi khuôn mặt) nằm trong khoảng của bước, hai mắt mở, mặt đủ lớn và nằm trọn trong khung, giữ yên 3 lần đo liên tiếp, vùng mặt đủ sáng và đủ nét. Ảnh được cắt quanh mặt (lề 45%), tối đa 640 px, JPEG 0,9 ngay trên điện thoại. Chạm ảnh để chụp lại ảnh đó, hoặc chụp lại từ đầu.
+  - **Đồng ý trước khi gửi**: trước khi tải lên, trang hiện chính sách sinh trắc học (`GET /api/v1/public/biometric-policy`) với ô tick bắt buộc. Máy chủ từ chối khi thiếu `agree` (422) hoặc `consent_version` khác `BiometricPolicy::VERSION` (409, trang tải lại chính sách). Đồng ý được ghi vào `biometric_consents` với `source = phone-enroll`, phiên bản, IP, user-agent, không có token đăng nhập.
+  - **Máy chủ** nhận 5–12 ảnh trong một request (`frames[]` + `meta` là tư thế từng ảnh). Mỗi ảnh qua `/v1/embed` của dịch vụ khuôn mặt: đúng một mặt, điểm ≥ 0,7. Ảnh không đạt bị loại và trả về số thứ tự để điện thoại chụp lại; cần ít nhất 5 ảnh đạt và ít nhất một ảnh nhìn thẳng. Ảnh nhìn thẳng có |yaw|+|pitch| nhỏ nhất trở thành ảnh tham chiếu `faces/{id}.jpg` (mọi chỗ đọc ảnh cũ vẫn dùng được). Cả bộ lưu ở `faces/{id}/{n}.jpg` và `faces/{id}/set.json` (tư thế, ảnh tham chiếu, embedding đã chuẩn hoá từng ảnh), đĩa `local` riêng tư. Dịch vụ khuôn mặt không phản hồi thì trả 503 và không lưu gì.
+  - Đăng ký xong ảnh bị khoá. Đổi ảnh phải gửi yêu cầu để giảng viên duyệt. Giảng viên tải ảnh lên thay hoặc xoá thì bộ nhiều góc bị xoá theo.
+  - `/admin/faces` → xem ảnh: ảnh tham chiếu và lưới các góc (viền cam là ảnh tham chiếu), qua `GET /admin/users/{id}/face-images` và `/face-images/{n}`.
 - **Âm thanh:** phân tích ngay trên máy, không gửi đi.
 - **Video:** chỉ giám thị của trường xem được; có thể mã hoá sau thi; có thể đặt thời hạn lưu (`RECORD_RETENTION_DAYS`).
 - **Mã thiết bị:** chỉ gửi bản băm có salt của machine id.
