@@ -87,5 +87,6 @@
   "clip.none": "Không có clip nào.",
   "clip.violation_not_found": "Chưa thấy vi phạm tương ứng.",
   "telemetry.op_logged": "Đã ghi nhận op log.",
-  "telemetry.violation_logged": "Đã ghi nhận vi phạm."
+  "telemetry.violation_logged": "Đã ghi nhận vi phạm.",
+  "client.outdated": "Phiên bản FoxyExam Client này đã cũ. Vui lòng cập nhật lên bản :min trở lên để tiếp tục."
 }

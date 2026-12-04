@@ -87,5 +87,6 @@
   "clip.none": "No clip was sent.",
   "clip.violation_not_found": "The matching violation was not found yet.",
   "telemetry.op_logged": "Operation log recorded.",
-  "telemetry.violation_logged": "Violation recorded."
+  "telemetry.violation_logged": "Violation recorded.",
+  "client.outdated": "This FoxyExam Client version is out of date. Please update to :min or later to continue."
 }

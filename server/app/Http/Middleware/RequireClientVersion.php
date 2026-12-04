@@ -26,7 +26,7 @@ class RequireClientVersion
             return response()->json([
                 'success' => false,
                 'error_code' => 'CLIENT_OUTDATED',
-                'message' => "Phiên bản FoxyExam Client này đã cũ. Vui lòng cập nhật lên bản {$min} trở lên để tiếp tục.",
+                'message' => __('api.client.outdated', ['min' => $min]),
                 'min_version' => $min,
                 'client_version' => $version,
             ], 426);
