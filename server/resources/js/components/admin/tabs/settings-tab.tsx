@@ -26,6 +26,7 @@ type Policy = {
   extra_camera: 'off' | 'optional' | 'required';
   extra_camera_objects: boolean;
   extra_camera_spot_check: boolean;
+  ai_object_lock: boolean;
   violation_clips: boolean;
   lock_device: boolean;
   offline_minutes: number;
@@ -49,6 +50,7 @@ const SYSTEM_POLICY: Policy = {
   extra_camera: 'off',
   extra_camera_objects: false,
   extra_camera_spot_check: false,
+  ai_object_lock: true,
   violation_clips: false,
   lock_device: true,
   offline_minutes: 5,
@@ -138,6 +140,14 @@ function PolicyPanel() {
           <PolicyRow label="Kiểm tra góc đặt điện thoại" desc="Yêu cầu giữ đúng góc quay trong lúc thi." checked={p.extra_camera_spot_check} onChange={(v) => set('extra_camera_spot_check', v)} disabled={!phone} />
         </div>
       </div>
+
+      <PolicyRow
+        label="Khoá bài khi thấy vật cấm"
+        desc="Che bài làm khi AI thấy vật cấm ở camera trước hoặc camera phụ, tự mở lại khi vật được cất đi. Cần bật một loại nhận diện vật cấm."
+        checked={p.ai_object_lock}
+        onChange={(v) => set('ai_object_lock', v)}
+        disabled={!(camera && p.ai_objects) && !(phone && p.extra_camera_objects)}
+      />
 
       <div className="flex flex-col gap-2 rounded-[10px] bg-surface p-3">
         <div>

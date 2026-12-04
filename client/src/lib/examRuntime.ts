@@ -35,6 +35,15 @@ export const OFFLINE_LIMIT_S = 5 * 60;
 const BLUR_AFTER_MS = 1500;
 const UNBLUR_AFTER_MS = 600;
 
+/** The agent re-sends AI_LOCK every ~15 s while the object stays; without a refresh for this long it is gone (or the agent is). */
+export const AI_LOCK_STALE_MS = 45_000;
+
+type AiLockSource = "camera" | "phone";
+interface AiLockEntry {
+  labels: string[];
+  refreshed: number;
+}
+
 /**
  * Everything an exam window needs besides its own questions:
  *   guard    OS-level monitoring (focus, devices, banned apps, keystrokes, lockdown) -> violations
@@ -66,6 +75,14 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
   const [closeRequested, setCloseRequested] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [chatIn, setChatIn] = useState<{ id: string; message: string } | null>(null);
+  // AI_LOCK per camera: the paper is covered while any source holds one
+  const [aiLocks, setAiLocks] = useState<Partial<Record<AiLockSource, AiLockEntry>>>({});
+  const aiLockAt = useRef<Partial<Record<AiLockSource, number>>>({});
+  const aiLocksRef = useRef<Partial<Record<AiLockSource, AiLockEntry>>>({});
+  const putAiLocks = useCallback((next: Partial<Record<AiLockSource, AiLockEntry>>) => {
+    aiLocksRef.current = next;
+    setAiLocks(next);
+  }, []);
 
   const publisher = useRef<LiveKitPublisher | null>(null);
   const vision = useRef<FaceMonitor | null>(null);
@@ -121,6 +138,22 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           } else if (cmd.type === "CLIP" && cmd.violation_type && cmd.violation_at) {
             // the AI on the server saw something: the seconds before it are only in this app's rolling buffer
             if (clipRecorderActive()) void shootClip(clientRef.current!, cmd.violation_type as ViolationType, cmd.violation_at).catch(() => undefined);
+          } else if ((cmd.type === "AI_LOCK" || cmd.type === "AI_UNLOCK") && (cmd.source === "camera" || cmd.source === "phone")) {
+            // commands may arrive late or together: only the newest one per camera counts
+            const source = cmd.source;
+            if (!active.current || cmd.at < (aiLockAt.current[source] ?? 0)) return;
+            aiLockAt.current[source] = cmd.at;
+            const locked = cmd.type === "AI_LOCK";
+            const labels = cmd.labels ?? [];
+            const had = aiLocksRef.current[source];
+            if (locked !== Boolean(had)) {
+              clientRef.current?.emit("log", { msg: locked ? "ai_lock" : "ai_unlock", source, labels: locked ? labels : had?.labels });
+              diag(`ai lock: ${locked ? "locked" : "unlocked"} by ${source} ${(locked ? labels : (had?.labels ?? [])).join(", ")}`);
+            }
+            const next = { ...aiLocksRef.current };
+            if (locked) next[source] = { labels, refreshed: Date.now() };
+            else delete next[source];
+            putAiLocks(next);
           } else if (cmd.type === "KILL_PROCESS" && typeof cmd.pid === "number") {
             const pid = cmd.pid;
             const name = cmd.name;
@@ -130,7 +163,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           }
         },
       }),
-    [syncProcesses],
+    [syncProcesses, putAiLocks],
   );
   clientRef.current = client;
 
@@ -385,6 +418,8 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       setPaused(false);
       setWarning(null);
       setRestoreError(null);
+      putAiLocks({});
+      aiLockAt.current = {};
       active.current = true;
       const live = await client.start(attemptId); // false => REST fallback
       const media = getLobbyMedia();
@@ -429,7 +464,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       await guard.start(cfgRef.current);
       void syncProcesses();
     },
-    [client, guard, startPhone, scheduleSpotCheck, startVision, syncProcesses, watchTracks],
+    [client, guard, putAiLocks, startPhone, scheduleSpotCheck, startVision, syncProcesses, watchTracks],
   );
 
   const end = useCallback(async () => {
@@ -446,6 +481,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     vision.current?.stop();
     vision.current = null;
     setBlurred(false);
+    putAiLocks({});
     badSince.current = goodSince.current = null;
     await guard.stop();
     await client.stop();
@@ -458,7 +494,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     setCamera("none");
     setScreen("none");
     setSample(null);
-  }, [client, guard]);
+  }, [client, guard, putAiLocks]);
 
   /** Re-open the camera after it was lost (needs the student's click for the permission prompt). */
   const restoreCamera = useCallback(async () => {
@@ -521,6 +557,33 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       if (now - goodSince.current >= UNBLUR_AFTER_MS) setBlurred(false);
     }
   }, [sample]);
+
+  // --- an AI lock that is not refreshed any more lets go by itself: a dead agent must never leave a candidate stuck ---
+  const aiLocked = Object.keys(aiLocks).length > 0;
+  useEffect(() => {
+    if (!aiLocked) return;
+    const t = window.setInterval(() => {
+      const now = Date.now();
+      const prev = aiLocksRef.current;
+      const stale = (Object.keys(prev) as AiLockSource[]).filter((s) => now - prev[s]!.refreshed > AI_LOCK_STALE_MS);
+      if (stale.length === 0) return;
+      const next = { ...prev };
+      for (const s of stale) {
+        client.emit("log", { msg: "ai_lock_expired", source: s, labels: prev[s]!.labels });
+        diag(`ai lock: expired for ${s} (no refresh for ${AI_LOCK_STALE_MS / 1000} s)`);
+        delete next[s];
+      }
+      putAiLocks(next);
+    }, 5000);
+    return () => window.clearInterval(t);
+  }, [aiLocked, client, putAiLocks]);
+  useEffect(() => {
+    if (ended) putAiLocks({});
+  }, [ended, putAiLocks]);
+  const aiLock = useMemo(() => {
+    const labels = [...new Set(Object.values(aiLocks).flatMap((l) => l?.labels ?? []))];
+    return aiLocked ? { labels } : null;
+  }, [aiLocks, aiLocked]);
 
   // --- connection loss: after 5 minutes the candidate is absent (the server closes the attempt as well) ------
   // If offline >= 15 seconds and then connection recovers, require going through Precheck (ExamLobby) again
@@ -627,6 +690,8 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     sample,
     visionError,
     blurred,
+    /** a prohibited object is in view (the AI agent says so): the paper is covered, the clock keeps running */
+    aiLock,
     needs: { camera: Boolean(config?.ai_face_check), mic: Boolean(config?.require_mic), screen: Boolean(config?.require_screen), phone: (config?.extra_camera ?? "off") !== "off" },
     blocker,
     phone: {

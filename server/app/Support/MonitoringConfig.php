@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
  *
  *   ai_face_check  (camera + on-device MediaPipe)   -> ai_identity (face service), ai_objects (object service)
  *   extra_camera   (phone: off | optional | required) -> extra_camera_objects, extra_camera_spot_check
+ *   ai_objects or extra_camera_objects -> ai_object_lock (the paper is locked while the agent sees a prohibited object; on unless turned off)
  *   violation_clips (client records ~10 s of camera + screen around a violation) -> needs the camera check or the screen share
  *   seal_after_exam (encrypt the attempt's recordings / evidence once it ends) -> independent; needs RECORD_SEAL_KEY on the record service
  */
@@ -21,6 +22,7 @@ final class MonitoringConfig
         'ai_objects' => ['nullable', 'boolean'],
         'extra_camera_objects' => ['nullable', 'boolean'],
         'extra_camera_spot_check' => ['nullable', 'boolean'],
+        'ai_object_lock' => ['nullable', 'boolean'],
         'violation_clips' => ['nullable', 'boolean'],
         'seal_after_exam' => ['nullable', 'boolean'],
         'prohibited_labels' => ['nullable', 'array', 'max:20'],
@@ -46,12 +48,20 @@ final class MonitoringConfig
         return $v === null ? self::OFFLINE_MINUTES_DEFAULT : max(0, min(60, (int) $v));
     }
 
+    /** Whether the agent may lock the paper of this exam while a prohibited object is in view (exams saved before the option count as on). */
+    public static function objectLockOn(?array $config): bool
+    {
+        return self::normalize((array) $config)['ai_object_lock'];
+    }
+
     /** Copies the AI / extra-camera / banned_apps / lock_device options of a validated request into the config and applies the dependencies. */
     public static function fromRequest(array $config, array $validated): array
     {
         foreach (['ai_identity', 'ai_objects', 'extra_camera_objects', 'extra_camera_spot_check', 'violation_clips', 'lock_device', 'seal_after_exam', 'banned_apps_off'] as $k) {
             $config[$k] = (bool) ($validated[$k] ?? false);
         }
+
+        $config['ai_object_lock'] = (bool) ($validated['ai_object_lock'] ?? true);
 
         foreach (['block_vm', 'block_virtual_camera'] as $k) {
             if (array_key_exists($k, $validated) && $validated[$k] !== null) {
@@ -86,6 +96,7 @@ final class MonitoringConfig
 
         // which objects count as prohibited: only meaningful when an object check is on
         $c['prohibited_labels'] = $c['ai_objects'] || $c['extra_camera_objects'] ? ProhibitedObjects::clean($c['prohibited_labels'] ?? []) : [];
+        $c['ai_object_lock'] = ($c['ai_objects'] || $c['extra_camera_objects']) && (bool) ($c['ai_object_lock'] ?? true);
         $c['violation_clips'] = ($camera || !empty($c['require_screen'])) && !empty($c['violation_clips']);
         $c['lock_device'] = !empty($c['lock_device']);
         $c['seal_after_exam'] = !empty($c['seal_after_exam']);

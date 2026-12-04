@@ -57,6 +57,11 @@ export function ExamShell({
   const { guard, warning, paused, status, mediaState, blocker, offlineFor } = runtime;
   const low = remainingSeconds !== null && remainingSeconds < 300;
   const offline = offlineFor >= 10; // ignore short hiccups
+  const aiLocked = !!runtime.aiLock;
+  useEffect(() => {
+    // the covered paper must not keep the keyboard: an answer box that had focus stops taking input
+    if (aiLocked && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }, [aiLocked]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-app text-fg">
@@ -118,12 +123,24 @@ export function ExamShell({
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">
           <ChatPanel incoming={runtime.chatIn} />
-          <div className={cx("flex min-h-0 flex-1 flex-col", runtime.blurred && "pointer-events-none select-none")} aria-hidden={runtime.blurred || undefined}>{children}</div>
+          <div
+            className={cx("flex min-h-0 flex-1 flex-col", (runtime.blurred || runtime.aiLock) && "pointer-events-none select-none")}
+            aria-hidden={runtime.blurred || !!runtime.aiLock || undefined}
+            inert={!!runtime.aiLock || undefined}
+          >
+            {children}
+          </div>
           {runtime.blurred && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-app">
               <Eye size={32} className="text-accent" />
               <p className="text-sm font-medium text-fg">{t("shell.lookAtScreen")}</p>
             </div>
+          )}
+          {runtime.aiLock && (
+            <Overlay z={22} icon={<ShieldAlert size={28} className="text-danger" />} title={t("shell.aiLockTitle")}>
+              {t("shell.aiLockText", { labels: runtime.aiLock.labels.map(objectName).join(", ") })}
+              <p className="mt-3 text-[11px] text-subtle">{t("shell.aiLockHint")}</p>
+            </Overlay>
           )}
           {paused && (
             <Overlay z={30} icon={<Clock size={28} className="text-warning" />} title={t("shell.pausedTitle")}>
@@ -235,6 +252,13 @@ function violationLabel(type: string, fallback: string): string {
   const key = `violation.${type}`;
   const label = t(key);
   return label === key ? fallback : label;
+}
+
+/** A COCO class the AI reports ("cell phone") in the app language; an unknown one as it is. */
+function objectName(label: string): string {
+  const key = `object.${label.replace(/\s+/g, "_")}`;
+  const name = t(key);
+  return name === key ? label : name;
 }
 
 /** `**text**` -> bold. */

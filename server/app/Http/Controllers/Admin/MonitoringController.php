@@ -161,6 +161,8 @@ class MonitoringController extends Controller
                     'ops_per_min' => $a->recent_keystrokes !== null ? (int) round($a->recent_keystrokes / 5) : null,
                     'last_activity_at' => $last ? \Illuminate\Support\Carbon::parse($last)->toIso8601String() : null,
                     'progress' => $progress,
+                    // the agent sees a prohibited object right now: the candidate's paper is locked
+                    'ai_lock' => $a->status === 'IN_PROGRESS' ? (($a->device_info ?? [])['ai_lock'] ?? null) : null,
                 ];
             });
 

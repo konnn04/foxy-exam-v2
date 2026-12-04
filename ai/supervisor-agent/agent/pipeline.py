@@ -10,7 +10,7 @@ import numpy as np
 
 from .clients import AI, AttemptInfo, Core, best_similarity
 from .frames import annotate_boxes
-from .rules import IdentityRule, MultiPersonRule, ObjectRule, PhoneDriftRule
+from .rules import IdentityRule, MultiPersonRule, ObjectRule, PhoneDriftRule, Presence
 
 INFO_TTL = 30.0  # how long the attempt's config is trusted before the core is asked again
 log = logging.getLogger("agent")
@@ -28,6 +28,8 @@ class State:
     identity: IdentityRule = field(default_factory=IdentityRule)
     multi_person: MultiPersonRule = field(default_factory=MultiPersonRule)
     phone_drift: PhoneDriftRule = field(default_factory=PhoneDriftRule)
+    presence: Presence = field(default_factory=Presence)
+    source: str = "camera"
     references: list[np.ndarray] | None = None
     reference_tried: bool = False
 
@@ -92,8 +94,11 @@ class Pipeline:
         if info is None or not info.running:
             if st.info is not None:
                 self.latest_frames.pop(st.info.attempt_id, None)
+                if st.presence.present:
+                    await self._lock(st.info, False, [], source)
             self.states.pop(key, None)  # the attempt is over (or unknown): forget it
             return []
+        st.source = source
 
         evidence_key = "phone" if source == "phone" else "camera"
         self.record_frame(info.attempt_id, evidence_key, jpeg, now)
@@ -105,6 +110,9 @@ class Pipeline:
             if source == "phone":
                 # the phone is placed to see the candidate AND the exam laptop: a screen there is expected, not prohibited
                 found = {k: v for k, v in found.items() if k not in SCREEN_LABELS}
+            change = st.presence.update(set(found), now)
+            if change:
+                await self._lock(info, change != "unlock", sorted(st.presence.labels), source)
             for label in st.objects.update(set(found), now):
                 matching_boxes = [o for o in raw_objects if o.get("label") == label]
                 annotated = annotate_boxes(jpeg, matching_boxes)
@@ -154,6 +162,27 @@ class Pipeline:
                 })
                 raised.append("FACE_MISMATCH")
         return raised
+
+    async def _lock(self, info: AttemptInfo, locked: bool, labels: list[str], source: str) -> None:
+        """The paper lock is a convenience on top of the violation: a failed call must never stop the analysis."""
+        if not info.object_lock:
+            return
+        try:
+            ok = await self.core.object_lock(info, locked, labels, source)
+            if locked and not ok:
+                log.warning("attempt %s: the core refused the object lock (%s)", info.attempt_id, source)
+            elif ok:
+                log.info("attempt %s: paper %s (%s: %s)", info.attempt_id, "locked" if locked else "unlocked", source, ", ".join(labels) or "-")
+        except Exception:  # noqa: BLE001
+            log.warning("attempt %s: object lock call failed", info.attempt_id, exc_info=True)
+
+    async def sweep(self) -> None:
+        """Unlocks the papers whose camera stopped sending frames while an object was in view (left the room, track lost)."""
+        now = self.clock()
+        for st in list(self.states.values()):
+            if st.info is not None and st.presence.stale(now):
+                st.presence.reset()
+                await self._lock(st.info, False, [], st.source)
 
     async def _raise(self, info: AttemptInfo, vtype: str, severity: str, jpeg: bytes, evidence_key: str, now: float, details: dict) -> None:
         evidence_id = await self.core.upload_evidence(info, jpeg)
