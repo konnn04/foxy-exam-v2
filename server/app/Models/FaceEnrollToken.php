@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 
 class FaceEnrollToken extends Model
 {
-    public const TTL_MINUTES = 10;
+    public const TTL_MINUTES = 15;
 
     protected $fillable = ['user_id', 'token_hash', 'expires_at', 'used_at'];
 

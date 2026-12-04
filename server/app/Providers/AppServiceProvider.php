@@ -40,6 +40,15 @@ class AppServiceProvider extends ServiceProvider
             return $limits;
         });
 
+        // Phone face enrolment: each submit sends up to 12 images through the face service
+        \Illuminate\Support\Facades\RateLimiter::for('face-enroll', function (\Illuminate\Http\Request $request) {
+            $token = hash('sha256', (string) $request->route('token'));
+
+            return $request->is('*/submit')
+                ? [\Illuminate\Cache\RateLimiting\Limit::perMinute(5)->by('face-submit:' . $token), \Illuminate\Cache\RateLimiting\Limit::perMinute(20)->by('face-submit-ip:' . $request->ip())]
+                : [\Illuminate\Cache\RateLimiting\Limit::perMinute(30)->by('face-info:' . $request->ip())];
+        });
+
         \Illuminate\Support\Facades\Gate::define('viewApiDocs', function ($user = null) {
             return true;
         });

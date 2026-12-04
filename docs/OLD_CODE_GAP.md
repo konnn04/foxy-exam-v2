@@ -52,7 +52,7 @@ Mục "Có chủ ý khác" là thứ bản cũ làm khác và ta cố ý giữ c
 |---|---|---|
 | Đăng ký khuôn mặt bằng camera / tải ảnh lên | **Xong** | Phòng chờ và trang người dùng |
 | Khoá đăng ký, giảng viên mở khoá | **Xong** | |
-| Đăng ký khuôn mặt bằng điện thoại qua QR đăng nhập tự động (`m/face-register`, `AutoLogin`) | **Xong** | Token dùng một lần 10 phút, trang `/m/face/{token}` |
+| Đăng ký khuôn mặt bằng điện thoại qua QR đăng nhập tự động (`m/face-register`, `AutoLogin`) | **Xong** | Token dùng một lần 15 phút, trang `/m/face/{token}` chụp nhiều góc |
 | Trang quản lý khuôn mặt toàn tổ chức (danh sách, thumbnail, khoá hàng loạt, "khoá đăng ký toàn hệ thống") | **Xong** | `/admin/faces` |
 | Yêu cầu đổi sinh trắc học, duyệt / từ chối (`approve-change`, `reject-change`) | **Xong** | |
 | Khuôn mặt mồ côi (`orphan`) | **Chưa** | Không cần: ảnh nằm cùng bản ghi người dùng |

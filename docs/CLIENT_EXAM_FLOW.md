@@ -72,14 +72,21 @@ Một tính năng AI chỉ bật được khi dịch vụ của nó trả lời 
 
 ## Sinh trắc học khuôn mặt
 
-Xác thực sinh viên so camera với ảnh tham chiếu của chính sinh viên (`users.face_photo`, lưu riêng tư, không bao giờ công khai). Sinh viên chưa có ảnh được yêu cầu đăng ký ở phòng chờ (`POST /student/face/enroll`, dịch vụ khuôn mặt phải thấy đúng một mặt rõ); đăng ký xong ảnh bị **khoá** để không đổi giữa chừng. Giảng viên xem, tải ảnh lên thay, khoá/mở khoá hoặc xoá ở trang người dùng (`/admin/users/{id}`); form kỳ thi cho biết khóa học có bao nhiêu sinh viên đã đăng ký.
+Xác thực sinh viên so camera với ảnh tham chiếu của chính sinh viên (`users.face_photo`, lưu riêng tư, không bao giờ công khai). Sinh viên chưa có ảnh được yêu cầu đăng ký bằng điện thoại: phòng chờ hiện mã QR tới trang `/m/face/{token}` chụp nhiều góc (xem `SYSTEM_GUIDE.md` §9; webcam không còn dùng để đăng ký); đăng ký xong ảnh bị **khoá** để không đổi giữa chừng. Giảng viên xem, tải ảnh lên thay, khoá/mở khoá hoặc xoá ở trang người dùng (`/admin/users/{id}`); form kỳ thi cho biết khóa học có bao nhiêu sinh viên đã đăng ký.
 
 ## Phân tích ánh mắt và tốc độ MediaPipe
 
 - `LOOKING_AWAY`: đầu quay lệch (> 25° ngang hoặc > 20° dọc) quá 6 s.
 - `GAZE_AWAY`: đầu thẳng nhưng mắt liếc ra ngoài (blendshape eyeLook, ngưỡng 0,45) quá 4 s; nội dung ghi hướng liếc (ngang / lên / xuống).
-- Mắt bị che hoặc nhắm (cả hai blink > 0,6) cũng tính là không nhìn màn hình khi làm mờ bài.
+- Mắt bị che hoặc nhắm (cả hai blink > 0,6) cũng tính là không nhìn màn hình khi che bài.
 - Tốc độ: GPU 15 khung/giây, CPU 5 khung/giây (chọn theo delegate chạy được).
+
+## Che bài, chia sẻ màn hình, tắt ứng dụng cấm
+
+- Không nhìn màn hình / mất mặt quá 1,5 s → bài bị **che bằng nền đặc** kèm lời nhắc (bỏ che sau 0,6 s nhìn lại). Mọi lớp che khác (tạm dừng, khoá, mất camera, chụp điện thoại) cũng là nền đặc: không dùng CSS `blur` / `backdrop-blur` vì rất chậm trên máy yếu.
+- Chia sẻ màn hình trên Windows chọn cả màn hình tự động, không qua hộp chọn (xem `CLIENT_SECURITY.md` mục 3.4).
+- Phòng chờ, mục "Ứng dụng bị cấm": nút "Tắt các ứng dụng này" (và nút "Tắt" từng ứng dụng khi có nhiều) hỏi xác nhận rồi gọi `monitor_kill_process` cho mọi PID trùng tên, sau đó kiểm tra lại. Rust từ chối PID ≤ 4 và chính app. Lỗi quyền (`access_denied:`) → hướng dẫn chạy FoxyClient bằng quyền quản trị hoặc tự đóng ứng dụng.
+- Mục "Môi trường máy": trên Windows cảnh báo (không chặn) khi app không chạy với quyền quản trị (`is_elevated`, xem `CLIENT_SECURITY.md` mục 3.3).
 
 ## Camera mở rộng (điện thoại)
 

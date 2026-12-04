@@ -7,7 +7,7 @@ use App\Support\FaceReference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** A student registers their own face photo from the camera (once; staff unlock to change it). */
+/** The enrolment state of the student. Students enrol from the phone only (multi-angle, with consent: FaceEnrollPhoneController). */
 class FaceEnrollmentController extends Controller
 {
     public function status(Request $request): JsonResponse
@@ -19,6 +19,9 @@ class FaceEnrollmentController extends Controller
 
     public function enroll(Request $request): JsonResponse
     {
+        if ($request->user()->role === 'STUDENT') {
+            return response()->json(['success' => false, 'code' => 'phone_only', 'message' => __('api.face.phone_only')], 403);
+        }
         $request->validate(['frame' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:4096']]);
         $user = $request->user();
         if ($user->face_locked_at !== null) {

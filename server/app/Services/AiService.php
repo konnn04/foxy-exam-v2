@@ -120,6 +120,12 @@ class AiService
         return static::call('ai_face', '/v1/faces', ['frame' => $frame]);
     }
 
+    /** Embedding of the largest face. @return array{count:int,score:?float,embedding:?list<float>}|null */
+    public static function embed(string $frame): ?array
+    {
+        return static::call('ai_face', '/v1/embed', ['frame' => $frame]);
+    }
+
     /** @return array{match:?bool,similarity:?float,reason:?string,threshold:float}|null */
     public static function verify(string $reference, string $frame): ?array
     {

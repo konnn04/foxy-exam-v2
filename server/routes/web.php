@@ -2064,6 +2064,8 @@ Route::middleware(['auth'])->group(function () {
 // 4.10 PROCTORING — Giám sát trực tiếp, Phiên thi & vi phạm, Xem bài làm (FoxyExam Screens v2)
 Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/users/{id}/face-photo', [\App\Http\Controllers\Admin\FaceController::class, 'photo'])->whereNumber('id');
+    Route::get('/users/{id}/face-images', [\App\Http\Controllers\Admin\FaceController::class, 'images'])->whereNumber('id');
+    Route::get('/users/{id}/face-images/{n}', [\App\Http\Controllers\Admin\FaceController::class, 'image'])->whereNumber(['id', 'n']);
     Route::post('/users/{id}/face', [\App\Http\Controllers\Admin\FaceController::class, 'upload'])->whereNumber('id');
     Route::post('/users/{id}/face/delete', [\App\Http\Controllers\Admin\FaceController::class, 'destroy'])->whereNumber('id');
     Route::post('/users/{id}/face/lock', [\App\Http\Controllers\Admin\FaceController::class, 'lock'])->whereNumber('id');

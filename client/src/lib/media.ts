@@ -87,7 +87,8 @@ export class WrongSurfaceError extends Error {
 }
 
 /**
- * Needs a user gesture (the student clicks a button) and shows the OS screen picker. Only a whole monitor is
+ * Needs a user gesture (the student clicks a button). Windows picks the whole screen without a picker (browser args in
+ * tauri.conf.json, docs/CLIENT_SECURITY.md 3.4); elsewhere the OS picker shows. Only a whole monitor is
  * accepted - a window or tab would let the candidate hide everything else - and system audio is captured too.
  */
 export async function openScreen(): Promise<MediaStream> {

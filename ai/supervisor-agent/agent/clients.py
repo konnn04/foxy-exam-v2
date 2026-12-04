@@ -58,6 +58,13 @@ class Core:
         r = await self.http.get(f"{self.cfg.core_url}/api/internal/v1/agent/attempts/{attempt_id}/face-reference", headers=self._signed())
         return r.content if r.status_code == 200 else None
 
+    async def face_embeddings(self, attempt_id: int) -> list[np.ndarray]:
+        """Embeddings of every angle of a phone enrolment; empty when the core only has the single photo (or is older)."""
+        r = await self.http.get(f"{self.cfg.core_url}/api/internal/v1/agent/attempts/{attempt_id}/face-embeddings", headers=self._signed())
+        if r.status_code != 200:
+            return []
+        return [np.asarray(e, dtype=np.float32) for e in r.json().get("embeddings", []) if e]
+
     async def upload_evidence(self, info: AttemptInfo, jpeg: bytes) -> str | None:
         r = await self.http.post(
             f"{self.cfg.record_url}/internal/v1/evidence",
@@ -122,3 +129,9 @@ class AI:
 def cosine(a: np.ndarray, b: np.ndarray) -> float:
     na, nb = float(np.linalg.norm(a)), float(np.linalg.norm(b))
     return 0.0 if na == 0 or nb == 0 else float(np.dot(a, b) / (na * nb))
+
+
+def best_similarity(refs: list[np.ndarray], emb: np.ndarray) -> float | None:
+    """The live face against every enrolled angle: the closest one counts. References of another size (another face model) are skipped."""
+    scores = [cosine(r, emb) for r in refs if r.shape == emb.shape]
+    return max(scores) if scores else None

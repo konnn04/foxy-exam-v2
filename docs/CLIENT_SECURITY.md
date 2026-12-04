@@ -51,6 +51,30 @@ Cách dùng an toàn:
 - DevTools tắt trong release (mục 2).
 - Rust: profile release như mục 2.
 
+### 3.3 Chạy với quyền quản trị (Windows)
+
+- Bản release nhúng manifest `client/src-tauri/windows-admin.manifest` (`requestedExecutionLevel=requireAdministrator`, giữ phụ thuộc Common Controls v6 như manifest mặc định của Tauri để hộp thoại không hỏng). `build.rs` chỉ dùng manifest này khi `PROFILE=release`; `pnpm tauri dev` / `cargo test` vẫn chạy không cần terminal quản trị.
+- Lý do: tắt được ứng dụng cấm đang chạy với quyền quản trị, hook bàn phím không bị UIPI chặn với cửa sổ nâng quyền.
+- Lệnh `is_elevated` (Rust, `GetTokenInformation(TokenElevation)`): phòng chờ cảnh báo (không chặn) khi app không chạy với quyền quản trị.
+- Hệ quả cần biết:
+  - Mỗi lần mở app có hộp UAC. Tài khoản thường phải nhập mật khẩu quản trị; khi đó app chạy dưới tài khoản quản trị, nên `%LOCALAPPDATA%` (dữ liệu WebView2, phiên đăng nhập) là của tài khoản đó, không phải của thí sinh.
+  - Cập nhật: bộ cài NSIS (`installMode: passive`) được chạy từ tiến trình đã nâng quyền nên kế thừa quyền, không hỏi thêm; app khởi động lại sau cập nhật cũng đã nâng quyền.
+  - WebView2 chạy được khi nâng quyền (Microsoft không khuyến khích nhưng hỗ trợ). Không trộn bản nâng quyền và không nâng quyền trên cùng thư mục dữ liệu: dùng bản release cho thi thật.
+  - Kéo-thả từ Explorer (không nâng quyền) vào app bị Windows chặn (UIPI).
+- Kiểm tra thủ công (chưa tự động hoá được): `pnpm tauri build`, chạy bộ cài, mở app → có UAC; phòng chờ không còn cảnh báo quyền quản trị; hộp thoại xác nhận vẫn hiển thị đúng; cập nhật thử từ bản cũ lên bản mới.
+
+### 3.4 Chia sẻ màn hình không qua hộp chọn (Windows)
+
+`getDisplayMedia` của WebView2 mặc định mở hộp chọn nguồn. `tauri.conf.json` đặt `additionalBrowserArgs` (giống hệt nhau cho **mọi** cửa sổ: các cửa sổ dùng chung một môi trường WebView2, tham số khác nhau thì cửa sổ sau không tạo được; test `browser_args_identical_across_windows` kiểm tra điều này):
+
+- `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required`: giá trị mặc định của wry, phải giữ vì đặt `additionalBrowserArgs` là thay thế nó.
+- `--use-fake-ui-for-media-stream`: Chromium bỏ qua giao diện xin quyền / chọn nguồn, `getDisplayMedia` lấy cả màn hình, camera / micro được cấp ngay (vẫn theo `deviceId` mà app yêu cầu).
+- `--auto-select-desktop-capture-source="Entire screen"`: dự phòng; chọn nguồn có tên đúng như vậy trong hộp chọn. Tên này theo ngôn ngữ của WebView2 (Windows tiếng Việt có thể khác), khi không khớp thì hộp chọn hiện như cũ.
+
+`ScreenCaptureStarting` của WebView2 (`webview2-com`) chỉ cho huỷ hoặc đánh dấu đã xử lý, không chọn được nguồn, nên không dùng. Kỳ thi bắt buộc một màn hình nên "cả màn hình" là màn hình chính. Linux / macOS: hộp chọn của hệ điều hành vẫn hiện.
+
+Chưa kiểm chứng tự động. Kiểm tra thủ công trên Windows: phòng chờ → "Chia sẻ màn hình" → không có hộp chọn, mục màn hình báo "Đã chia sẻ toàn màn hình", giám thị thấy đúng màn hình; camera vẫn đổi được giữa các thiết bị. Nếu Chromium trong WebView2 bỏ qua cờ, hành vi trở lại như cũ (hộp chọn). Nếu cờ gây lỗi, xoá nó khỏi cả 5 cửa sổ.
+
 ## 4. Những gì cố ý KHÔNG bật
 
 ### 4.1 Làm rối mã JS (obfuscation)

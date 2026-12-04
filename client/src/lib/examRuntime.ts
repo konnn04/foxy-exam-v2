@@ -31,7 +31,7 @@ export type CaptureState = "none" | "ok" | "lost";
 /** Offline longer than this and the attempt counts as absent (the server enforces the same limit). */
 export const OFFLINE_LIMIT_S = 5 * 60;
 
-/** Looking away this long blurs the exam; facing the screen again for the second value clears it. */
+/** Looking away this long covers the exam; facing the screen again for the second value clears it. */
 const BLUR_AFTER_MS = 1500;
 const UNBLUR_AFTER_MS = 600;
 
@@ -506,7 +506,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     }
   }, [client, watchTracks]);
 
-  // --- the exam content blurs while the candidate is not facing the screen (no violation: the tracker reports separately) ---
+  // --- the exam content is covered while the candidate is not facing the screen (no violation: the tracker reports separately) ---
   useEffect(() => {
     if (!sample || !active.current) return;
     const now = Date.now();

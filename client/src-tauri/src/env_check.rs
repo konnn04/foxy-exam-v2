@@ -216,6 +216,41 @@ pub fn env_check() -> EnvCheck {
     }
 }
 
+/// Whether the process token is elevated (Windows). None elsewhere: the lobby shows no note there.
+#[tauri::command]
+pub fn is_elevated() -> Option<bool> {
+    elevated()
+}
+
+#[cfg(windows)]
+fn elevated() -> Option<bool> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        let mut info = TOKEN_ELEVATION::default();
+        let mut len = 0u32;
+        let res = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(&mut info as *mut _ as *mut core::ffi::c_void),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        );
+        let _ = CloseHandle(token);
+        res.ok()?;
+        Some(info.TokenIsElevated != 0)
+    }
+}
+
+#[cfg(not(windows))]
+fn elevated() -> Option<bool> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::vendor_of;
