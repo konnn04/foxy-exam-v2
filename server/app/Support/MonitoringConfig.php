@@ -28,6 +28,7 @@ final class MonitoringConfig
         'banned_apps' => ['nullable', 'array', 'max:50'],
         'banned_apps.*' => ['string', 'max:60', 'regex:/^[A-Za-z0-9._*-]+$/'],
         'lock_device' => ['nullable', 'boolean'],
+        'banned_apps_off' => ['nullable', 'boolean'],
         'offline_minutes' => ['nullable', 'integer', 'min:0', 'max:60'],
         'block_vm' => ['nullable', 'boolean'],
         'block_virtual_camera' => ['nullable', 'boolean'],
@@ -48,7 +49,7 @@ final class MonitoringConfig
     /** Copies the AI / extra-camera / banned_apps / lock_device options of a validated request into the config and applies the dependencies. */
     public static function fromRequest(array $config, array $validated): array
     {
-        foreach (['ai_identity', 'ai_objects', 'extra_camera_objects', 'extra_camera_spot_check', 'violation_clips', 'lock_device', 'seal_after_exam'] as $k) {
+        foreach (['ai_identity', 'ai_objects', 'extra_camera_objects', 'extra_camera_spot_check', 'violation_clips', 'lock_device', 'seal_after_exam', 'banned_apps_off'] as $k) {
             $config[$k] = (bool) ($validated[$k] ?? false);
         }
 

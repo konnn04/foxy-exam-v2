@@ -207,6 +207,7 @@ export function useExamForm(kind: ExamKind, { courses, questionSets, defaultCour
     block_vm: pick('block_vm', true),
     block_virtual_camera: pick('block_virtual_camera', true),
     allowed_os: pick<string[]>('allowed_os', []),
+    banned_apps_off: pick('banned_apps_off', false),
     allowed_apps_enabled: pick('allowed_apps_enabled', false),
     allowed_apps: pick<string[]>('allowed_apps', ['devenv', 'code']),
     excluded_student_ids: (exam?.excluded_student_ids ?? []) as number[],
@@ -780,7 +781,11 @@ function BannedAppsPanel({ state }: { state: ExamFormState }) {
           desc="Nếu thí sinh mở bất kỳ phần mềm nào khớp danh sách (hỗ trợ ký tự đại diện *, không phân biệt hoa thường), màn hình bài thi sẽ tự động khóa và ghi nhận vi phạm BANNED_APP."
         />
         <div className="flex items-center gap-2">
-          <FxButton size="sm" onClick={loadDefaults}>
+          <label className="flex cursor-pointer items-center gap-2 text-xs">
+            <Switch checked={form.banned_apps_off} onChange={(v) => set('banned_apps_off', v)} label="Không chặn phần mềm nào" />
+            Không chặn phần mềm nào
+          </label>
+          <FxButton size="sm" onClick={loadDefaults} disabled={form.banned_apps_off}>
             Nạp DS mặc định ({DEFAULT_BANNED_APPS_LIST.length})
           </FxButton>
           {form.banned_apps.length > 0 && (
@@ -790,7 +795,12 @@ function BannedAppsPanel({ state }: { state: ExamFormState }) {
           )}
         </div>
       </div>
-      <div className="flex flex-wrap gap-1.5">
+      {form.banned_apps_off && (
+        <div className="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning-fg">
+          Kỳ thi này không chặn phần mềm nào, trừ phần mềm điều khiển từ xa. Danh sách bên dưới được giữ lại nhưng không áp dụng.
+        </div>
+      )}
+      <div className={`flex flex-wrap gap-1.5 ${form.banned_apps_off ? 'opacity-50' : ''}`}>
         {form.banned_apps.map((a) => (
           <span key={a} className="inline-flex items-center gap-1.5 rounded-md border border-danger/30 bg-danger/10 px-2 py-1 font-mono text-xs text-danger-fg">
             {a}
@@ -807,6 +817,10 @@ function BannedAppsPanel({ state }: { state: ExamFormState }) {
           <span className="text-xs text-muted-foreground">Đang dùng bộ danh sách phần mềm cấm mặc định của FoxyClient.</span>
         )}
       </div>
+      <p className="text-xs text-muted-foreground">
+        Thí sinh chỉ bị chặn các phần mềm trong danh sách này (xoá một mục là cho phép mục đó). Phần mềm điều khiển từ xa (AnyDesk, TeamViewer, UltraViewer,
+        RustDesk, Parsec) luôn bị chặn.
+      </p>
       <div className="flex gap-2">
         <FxInput
           value={draft}

@@ -13,7 +13,7 @@ import { explain, failureText, hasWebRTC, listCameras, micMeter, openCamera, ope
 import { FaceMonitor } from "../lib/vision";
 import { clearOverlay, drawFaceOverlay } from "../lib/faceOverlay";
 import { frontalHint, isFrontal, LivenessChallenge, livenessText, type FrameReading } from "../lib/vision-core";
-import { captureDevices, DEFAULT_BANNED_APPS, getProcesses, getSnapshot, screenCount, type SystemSnapshot } from "../lib/monitor";
+import { bannedAppsFor, captureDevices, getProcesses, matchesBanned, getSnapshot, screenCount, type SystemSnapshot } from "../lib/monitor";
 import { getAuth } from "../lib/authStore";
 import { formatDateTime } from "../lib/datetime";
 import { saveSession, setSessionKey } from "../lib/session";
@@ -35,10 +35,6 @@ interface Check {
 
 const ORDER: Check["id"][] = ["network", "exam", "display", "env", "apps", "camera", "face", "liveness", "enroll", "phone", "mic", "screen"];
 
-const matchesBanned = (name: string) => {
-  const n = name.toLowerCase().replace(/\.exe$/, "");
-  return DEFAULT_BANNED_APPS.some((b) => (b.endsWith("*") ? n.startsWith(b.slice(0, -1)) : n === b));
-};
 
 /**
  * Pre-exam setup ("phòng chờ"): verifies the machine BEFORE an attempt exists, so the exam clock only starts
@@ -336,7 +332,8 @@ export default function ExamLobby({
               : { level: "ok", detail: t("lobby.display.one") },
       );
       try {
-        const bad = [...new Set((await getProcesses()).map((p) => p.name).filter(matchesBanned))];
+        const banned = bannedAppsFor(d?.monitoring_config);
+        const bad = [...new Set((await getProcesses()).map((p) => p.name).filter((name) => matchesBanned(name, banned)))];
         set("apps", bad.length === 0 ? { level: "ok", detail: t("lobby.apps.none") } : bypass("devices") ? { level: "warn", detail: t("lobby.apps.devBypass", { names: bad.join(", ") }) } : { level: "fail", detail: t("lobby.apps.close", { names: bad.join(", ") }) });
       } catch {
         set("apps", { level: "warn", detail: t("lobby.apps.noList"), required: false });

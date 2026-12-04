@@ -105,6 +105,8 @@ export interface MonitoringConfig {
   allowed_apps?: string[];
   /** custom banned process patterns (e.g. ["obs*", "zalo", "chatgpt*"]) configured by the lecturer */
   banned_apps?: string[];
+  /** the exam bans no app except remote-control tools */
+  banned_apps_off?: boolean;
   /** lock attempt to the initial machine fingerprint (prevents resuming on another computer) */
   lock_device?: boolean;
   /** refuse virtual machines at precheck (default true) */

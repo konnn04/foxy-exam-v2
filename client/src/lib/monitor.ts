@@ -121,22 +121,4 @@ export const screenCount = (displays: DisplayInfo[], devices: Device[]) =>
 /** HDMI / USB capture cards and similar video-in hardware. */
 export const captureDevices = (devices: Device[]) => devices.filter((d) => d.kind === "capture");
 
-/** Ứng dụng cấm mặc định (quay/chia sẻ màn hình, điều khiển từ xa, chat). */
-export const DEFAULT_BANNED_APPS = [
-  "obs*",
-  "anydesk",
-  "teamviewer*",
-  "ultraviewer*",
-  "discord*",
-  "zoom",
-  "skype*",
-  "telegram",
-  "zalo",
-  "slack",
-  "bandicam*",
-  "snippingtool",
-  "screenclippinghost",
-  "sharex",
-  "rustdesk",
-  "parsecd",
-];
+export { ALWAYS_BANNED_APPS, DEFAULT_BANNED_APPS, bannedAppsFor, matchesBanned } from "./bannedApps";

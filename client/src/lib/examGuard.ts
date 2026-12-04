@@ -10,7 +10,7 @@ import { envCheck } from "./environment";
 import { type RealtimeClient } from "./realtime";
 import { translate, useI18n } from "./i18n";
 import {
-  DEFAULT_BANNED_APPS,
+  bannedAppsFor,
   captureDevices,
   screenCount,
   drainKeylog,
@@ -409,8 +409,7 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
     }
 
     try {
-      const customBanned = Array.isArray(cfg?.banned_apps) && cfg.banned_apps.length > 0 ? cfg.banned_apps : [];
-      const effectiveBannedApps = Array.from(new Set([...DEFAULT_BANNED_APPS, ...customBanned.map((s) => s.trim().toLowerCase()).filter(Boolean)]));
+      const effectiveBannedApps = bannedAppsFor(cfg);
       await startMonitor({
         watchDevices: true,
         watchProcesses: true,
