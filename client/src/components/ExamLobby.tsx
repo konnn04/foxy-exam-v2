@@ -86,6 +86,7 @@ export default function ExamLobby({
   const wantIdentity = Boolean(cfg?.ai_identity);
   const wantPhone = (cfg?.extra_camera ?? "off") !== "off";
   const needPhone = cfg?.extra_camera === "required";
+  const blockVirtualCamera = (cfg?.block_virtual_camera ?? true) && !bypass("camera");
   const [enrolling, setEnrolling] = useState(false);
   const phone = usePhoneCamera(pending.id);
 
@@ -119,6 +120,7 @@ export default function ExamLobby({
         clearOverlay(overlay.current);
         liveFeed.current = null;
         set("face", { level: "warn", detail: t("lobby.face.skip"), required: false });
+        set("liveness", { level: "fail", detail: t("lobby.liveness.unavailable") });
       };
       const m = new FaceMonitor(
         (s) => {
@@ -156,6 +158,7 @@ export default function ExamLobby({
         console.error("[lobby] MediaPipe failed to start:", e);
         diag(`lobby: face analysis could not start (${e instanceof Error ? e.message : String(e)})`);
         set("face", { level: "warn", detail: t("lobby.face.skip"), required: false });
+        set("liveness", { level: "fail", detail: t("lobby.liveness.unavailable") });
       }
     },
     [set, stopFace],
@@ -197,9 +200,18 @@ export default function ExamLobby({
       set("face", { level: "idle", detail: t("lobby.face.waitCamera"), required });
       liveFeed.current = null;
       set("liveness", { level: "idle", detail: t("lobby.liveness.idle"), required: Boolean(cfg?.ai_identity) && required });
+      const blockVirtual = (cfg?.block_virtual_camera ?? true) && !bypass("camera");
       try {
         stopStream(getLobbyMedia().camera);
-        const s = await openCamera(deviceId ?? (cameraId || null));
+        let s = await openCamera(deviceId ?? (await defaultCamera(cameraId, blockVirtual)));
+        if (!deviceId && blockVirtual && isVirtualCamera(s.getVideoTracks()[0]?.label)) {
+          // labels are readable now: switch to a real camera if there is one
+          const real = (await listCameras()).find((c) => !isVirtualCamera(c.label));
+          if (real) {
+            stopStream(s);
+            s = await openCamera(real.id);
+          }
+        }
         setLobbyMedia({ camera: s });
         attachPreview(s);
         const track = s.getVideoTracks()[0];
@@ -214,7 +226,7 @@ export default function ExamLobby({
           // the picture works here, but it can never reach the proctors: do not let the exam start unmonitored
           diag("lobby: this webview has no WebRTC, the camera cannot be streamed to proctors");
           set("camera", { level: required ? "fail" : "warn", detail: t("lobby.cam.noWebrtc"), required });
-        } else if ((cfg?.block_virtual_camera ?? true) && isVirtualCamera(track?.label) && !bypass("camera")) {
+        } else if (blockVirtual && isVirtualCamera(track?.label)) {
           set("camera", { level: "fail", detail: t("lobby.cam.virtual", { name: track?.label ?? "" }), required: true });
         } else {
           set("camera", { level: "ok", detail: track?.label || t("lobby.cam.working"), required });
@@ -227,8 +239,13 @@ export default function ExamLobby({
         set("liveness", { level: "idle", detail: t("lobby.liveness.idle"), required: Boolean(cfg?.ai_identity) && required });
       }
     },
-    [attachPreview, cameraId, set, stopFace, watchFace],
+    [attachPreview, cameraId, cfg?.ai_identity, cfg?.block_virtual_camera, set, stopFace, watchFace],
   );
+
+  // liveness runs by itself once the camera works and one face is in view; a camera switch resets it to idle and it runs again
+  useEffect(() => {
+    if (wantCamera && checks.camera.level === "ok" && checks.face.level === "ok" && checks.liveness.level === "idle") startLiveness();
+  }, [wantCamera, checks.camera.level, checks.face.level, checks.liveness.level, startLiveness]);
 
   const runMic = useCallback(
     async (required: boolean) => {
@@ -499,11 +516,13 @@ export default function ExamLobby({
   const blockers = ORDER.map((id) => checks[id]).filter((c) => c.required && c.level !== "ok" && c.level !== "warn");
   const checking = ORDER.some((id) => checks[id].level === "checking");
   // a required check that only warned (e.g. dev bypass) does not block; "fail" and "idle" on required ones do
-  const ready = !checking && blockers.length === 0 && checks.exam.level === "ok" && checks.network.level !== "fail" && checks.display.level !== "fail" && checks.env.level !== "fail" && checks.apps.level !== "fail";
+  const livenessOk = !(wantIdentity && needCamera) || checks.liveness.level === "ok";
+  const ready = !checking && blockers.length === 0 && livenessOk && checks.exam.level === "ok" && checks.network.level !== "fail" && checks.display.level !== "fail" && checks.env.level !== "fail" && checks.apps.level !== "fail";
 
   const start = useCallback(async () => {
     const auth = getAuth();
     if (!auth) return void dialog.alert({ title: t("lobby.dlg.expiredTitle"), text: t("lobby.dlg.expiredText"), tone: "warning" });
+    if (!ready && !(IS_DEV && bypass("setup"))) return;
     setStarting(true);
     setError(null);
     try {
@@ -557,7 +576,7 @@ export default function ExamLobby({
     } finally {
       setStarting(false);
     }
-  }, [onStarted, pending.id, needScreen, shareScreen, checks]);
+  }, [onStarted, pending.id, needScreen, shareScreen, checks, ready]);
 
   // dev: "setup" bypass goes straight in as soon as the exam detail is known
   const auto = useRef(false);
@@ -621,11 +640,14 @@ export default function ExamLobby({
                   }}
                   className="h-7 min-w-0 flex-1 rounded-md border border-line bg-surface-2 px-2 text-xs text-fg outline-none"
                 >
-                  {cameras.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
+                  {cameras.map((c) => {
+                    const virtual = isVirtualCamera(c.label);
+                    return (
+                      <option key={c.id} value={c.id} disabled={virtual && blockVirtualCamera}>
+                        {virtual ? `${c.label} ${t("lobby.cam.virtualTag")}` : c.label}
+                      </option>
+                    );
+                  })}
                 </select>
               </li>
             )}
@@ -635,9 +657,9 @@ export default function ExamLobby({
                 c={{ ...checks.liveness, required: wantIdentity && needCamera }}
                 icon={<ScanFace size={14} />}
                 action={
-                  checks.liveness.level !== "ok" && checks.liveness.level !== "checking" ? (
+                  checks.liveness.level === "fail" ? (
                     <Button size="sm" disabled={checks.face.level !== "ok"} onClick={startLiveness}>
-                      {checks.liveness.level === "fail" ? t("lobby.retry") : t("lobby.start")}
+                      {t("lobby.retry")}
                     </Button>
                   ) : undefined
                 }
@@ -796,6 +818,15 @@ export default function ExamLobby({
       <DevPanel />
     </div>
   );
+}
+
+/** The remembered camera, unless it is a virtual one and a real camera exists (labels are empty before the first permission). */
+async function defaultCamera(preferred: string, blockVirtual: boolean): Promise<string | null> {
+  if (!blockVirtual) return preferred || null;
+  const list = await listCameras().catch(() => [] as CameraInfo[]);
+  const chosen = list.find((c) => c.id === preferred);
+  if (chosen && !isVirtualCamera(chosen.label)) return chosen.id;
+  return list.find((c) => c.label && !isVirtualCamera(c.label))?.id ?? (preferred || null);
 }
 
 function initial(): Record<Check["id"], Check> {

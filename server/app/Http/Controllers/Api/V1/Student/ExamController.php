@@ -32,11 +32,11 @@ class ExamController extends Controller
         if ($exam->course_id && !$user->enrolledCourses()->where('courses.id', $exam->course_id)->exists()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Bạn không thuộc khóa học của kỳ thi này.',
+                'message' => __('api.exam.not_in_course'),
             ], 403);
         }
         if ($exam->excludedStudents()->whereKey($user->id)->exists()) {
-            return response()->json(['success' => false, 'message' => 'Bạn không nằm trong danh sách dự thi của kỳ thi này.'], 403);
+            return response()->json(['success' => false, 'message' => __('api.exam.excluded')], 403);
         }
 
         $exam->loadMissing(['course:id,name,code', 'questionSet:id,name,type,max_score']);
@@ -100,17 +100,17 @@ class ExamController extends Controller
         if ($exam->course_id && !$user->enrolledCourses()->where('courses.id', $exam->course_id)->exists()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Bạn chưa ghi danh vào môn học này.',
+                'message' => __('api.exam.not_enrolled'),
             ], 403);
         }
         if ($exam->excludedStudents()->whereKey($user->id)->exists()) {
-            return response()->json(['success' => false, 'message' => 'Bạn không nằm trong danh sách dự thi của kỳ thi này.'], 403);
+            return response()->json(['success' => false, 'message' => __('api.exam.excluded')], 403);
         }
 
         if ($exam->status !== 'PUBLISHED' && $exam->status !== 'IN_PROGRESS') {
             return response()->json([
                 'success' => false,
-                'message' => 'Kỳ thi hiện tại chưa mở hoặc đã kết thúc.',
+                'message' => __('api.exam.not_open'),
             ], 400);
         }
 
@@ -131,7 +131,7 @@ class ExamController extends Controller
             return response()->json([
                 'success' => false,
                 'error_code' => 'PRECHECK_REQUIRED',
-                'message' => 'Cần hoàn tất kiểm tra thiết bị (precheck) trên máy này ngay trước khi vào thi. Hãy kiểm tra lại rồi bấm Bắt đầu.',
+                'message' => __('api.exam.precheck_required'),
             ], 428);
         }
 
@@ -151,7 +151,7 @@ class ExamController extends Controller
                 return response()->json([
                     'success' => false,
                     'error_code' => 'DEVICE_LOCKED',
-                    'message' => 'Kỳ thi này đã bật chế độ khóa thiết bị. Bạn chỉ được phép tiếp tục làm bài trên đúng máy tính đã bắt đầu phiên thi ban đầu.',
+                    'message' => __('api.exam.device_locked'),
                 ], 403);
             }
 
@@ -161,14 +161,14 @@ class ExamController extends Controller
             if ($activeAttempt->isOverdue()) {
                 app(\App\Services\AttemptFinisher::class)->submit($activeAttempt, 'TIME_UP');
 
-                return response()->json(['success' => false, 'error_code' => 'TIME_UP', 'message' => 'Lượt thi trước đã hết giờ và được nộp tự động với các câu trả lời đã lưu.'], 409);
+                return response()->json(['success' => false, 'error_code' => 'TIME_UP', 'message' => __('api.exam.previous_time_up')], 409);
             }
             $timeRemaining = $activeAttempt->secondsLeft();
             $sessionKey = \App\Support\Precheck::enter($activeAttempt, $precheck, $request, true);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Tiếp tục bài thi đang làm dở.',
+                'message' => __('api.exam.resumed'),
                 'data' => [
                     'attempt_id' => $activeAttempt->id,
                     'session_key' => $sessionKey,
@@ -205,7 +205,7 @@ class ExamController extends Controller
         if ($exam->max_attempts !== null && $pastAttemptsCount >= $exam->max_attempts) {
             return response()->json([
                 'success' => false,
-                'message' => "Bạn đã dùng hết số lượt thi cho phép ({$pastAttemptsCount}/{$exam->max_attempts}) cho kỳ thi này.",
+                'message' => __('api.exam.max_attempts', ['used' => $pastAttemptsCount, 'max' => $exam->max_attempts]),
             ], 403);
         }
 
@@ -226,7 +226,7 @@ class ExamController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Bắt đầu làm bài thi thành công.',
+            'message' => __('api.exam.started'),
             'data' => [
                 'attempt_id' => $attempt->id,
                 'session_key' => $sessionKey,
@@ -258,14 +258,14 @@ class ExamController extends Controller
         if ($attempt->exam_id !== $exam->id || $attempt->user_id !== $user->id) {
             return response()->json([
                 'success' => false,
-                'message' => 'Bạn không có quyền truy cập lượt thi này.',
+                'message' => __('api.exam.attempt_forbidden'),
             ], 403);
         }
 
         if ($attempt->status === 'SUBMITTED' || $attempt->status === 'FORCE_ENDED') {
             return response()->json([
                 'success' => false,
-                'message' => 'Bài thi đã được nộp, không thể tiếp tục làm bài.',
+                'message' => __('api.exam.submitted_cannot_continue'),
             ], 400);
         }
         if ($stale = \App\Support\Precheck::guard($request, $attempt)) {
@@ -390,11 +390,11 @@ class ExamController extends Controller
         $user = $request->user();
 
         if ($attempt->exam_id !== $exam->id || $attempt->user_id !== $user->id) {
-            return response()->json(['success' => false, 'message' => 'Không có quyền truy cập.'], 403);
+            return response()->json(['success' => false, 'message' => __('api.common.forbidden')], 403);
         }
 
         if ($attempt->status === 'SUBMITTED' || $attempt->status === 'FORCE_ENDED') {
-            return response()->json(['success' => false, 'message' => 'Bài thi đã được nộp.'], 400);
+            return response()->json(['success' => false, 'message' => __('api.exam.already_submitted')], 400);
         }
         if ($stale = \App\Support\Precheck::guard($request, $attempt)) {
             return $stale;
@@ -405,7 +405,7 @@ class ExamController extends Controller
         if ($attempt->isOverdue()) {
             app(\App\Services\AttemptFinisher::class)->submit($attempt, 'TIME_UP');
 
-            return response()->json(['success' => false, 'error_code' => 'TIME_UP', 'message' => 'Đã hết giờ làm bài. Bài đã được nộp tự động với các câu trả lời đã lưu.'], 409);
+            return response()->json(['success' => false, 'error_code' => 'TIME_UP', 'message' => __('api.exam.time_up')], 409);
         }
 
         // Xử lý câu hỏi trắc nghiệm / tự luận cổ điển
@@ -432,7 +432,7 @@ class ExamController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'Đã lưu câu trả lời thành công.',
+                'message' => __('api.exam.answer_saved'),
                 'saved_at' => now()->toIso8601String(),
             ]);
         }
@@ -460,14 +460,14 @@ class ExamController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'Đã lưu mã nguồn nháp thành công.',
+                'message' => __('api.exam.draft_saved'),
                 'saved_at' => now()->toIso8601String(),
             ]);
         }
 
         return response()->json([
             'success' => false,
-            'message' => 'Thiếu dữ liệu câu trả lời (question_id hoặc problem_id).',
+            'message' => __('api.exam.answer_missing'),
         ], 422);
     }
 
@@ -481,11 +481,11 @@ class ExamController extends Controller
         $user = $request->user();
 
         if ($attempt->exam_id !== $exam->id || $attempt->user_id !== $user->id) {
-            return response()->json(['success' => false, 'message' => 'Không có quyền truy cập.'], 403);
+            return response()->json(['success' => false, 'message' => __('api.common.forbidden')], 403);
         }
 
         if (!in_array($attempt->status, \App\Services\AttemptFinisher::OPEN, true)) {
-            return response()->json(['success' => false, 'message' => 'Bài thi đã được nộp hoặc đã bị kết thúc trước đó.'], 400);
+            return response()->json(['success' => false, 'message' => __('api.exam.already_ended')], 400);
         }
 
         if ($stale = \App\Support\Precheck::guard($request, $attempt)) {
@@ -494,13 +494,13 @@ class ExamController extends Controller
         $attempt->setRelation('exam', $exam);
         $attempt = app(\App\Services\AttemptFinisher::class)->submit($attempt, $attempt->isOverdue() ? 'TIME_UP' : null);
         if ($attempt->status !== 'SUBMITTED') {
-            return response()->json(['success' => false, 'message' => 'Bài thi đã được nộp hoặc đã bị kết thúc trước đó.'], 400);
+            return response()->json(['success' => false, 'message' => __('api.exam.already_ended')], 400);
         }
         $finalScore = $attempt->score;
 
         return response()->json([
             'success' => true,
-            'message' => 'Nộp bài thi thành công.',
+            'message' => __('api.exam.submit_ok'),
             'data' => [
                 'attempt_id' => $attempt->id,
                 'status' => 'SUBMITTED',
@@ -520,14 +520,14 @@ class ExamController extends Controller
         $user = $request->user();
 
         if ($attempt->exam_id !== $exam->id || $attempt->user_id !== $user->id) {
-            return response()->json(['success' => false, 'message' => 'Không có quyền truy cập.'], 403);
+            return response()->json(['success' => false, 'message' => __('api.common.forbidden')], 403);
         }
 
         if ($attempt->status !== 'SUBMITTED' && $attempt->status !== 'FORCE_ENDED') {
-            return response()->json(['success' => false, 'message' => 'Bài thi chưa nộp, không thể xem lại.'], 400);
+            return response()->json(['success' => false, 'message' => __('api.exam.review_not_submitted')], 400);
         }
         if (!($exam->monitoring_config['is_allow_review'] ?? true) || $attempt->voided_at !== null) {
-            return response()->json(['success' => false, 'message' => 'Kỳ thi này không cho xem lại bài làm.'], 403);
+            return response()->json(['success' => false, 'message' => __('api.exam.review_disabled')], 403);
         }
         $hideScore = (bool) ($exam->monitoring_config['is_hide_score'] ?? false);
 

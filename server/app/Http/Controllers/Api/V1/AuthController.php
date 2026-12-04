@@ -44,14 +44,14 @@ class AuthController extends Controller
         if (!$exam) {
             return response()->json([
                 'success' => false,
-                'message' => 'Mã phòng thi không tồn tại.',
+                'message' => __('api.auth.room_not_found'),
             ], 404);
         }
 
         if ($exam->status !== 'PUBLISHED' && $exam->status !== 'IN_PROGRESS') {
             return response()->json([
                 'success' => false,
-                'message' => 'Kỳ thi hiện tại chưa mở hoặc đã kết thúc.',
+                'message' => __('api.exam.not_open'),
             ], 403);
         }
 
@@ -72,7 +72,7 @@ class AuthController extends Controller
         if (!$allowed || !$user || !Hash::check($validated['password'], $user->password)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Tên đăng nhập hoặc mật khẩu sinh viên không chính xác.',
+                'message' => __('api.auth.room_bad_credentials'),
             ], 401);
         }
         \App\Support\LoginGuard::succeeded($user, (string) $request->ip());
@@ -102,7 +102,7 @@ class AuthController extends Controller
             return response()->json([
                 'success' => false,
                 'error_code' => 'CLIENT_OUTDATED',
-                'message' => 'Cách vào thi bằng mã phòng đã ngừng. Hãy cập nhật FoxyClient, đăng nhập bằng tài khoản rồi chọn kỳ thi.',
+                'message' => __('api.auth.room_login_closed'),
             ], 426);
         }
 
@@ -140,7 +140,7 @@ class AuthController extends Controller
             if ($maxAttempts !== null && $attemptsUsed >= $maxAttempts) {
                 return response()->json([
                     'success' => false,
-                    'message' => "Bạn đã dùng hết số lượt thi cho phép ({$attemptsUsed}/{$maxAttempts}) cho kỳ thi này.",
+                    'message' => __('api.exam.max_attempts', ['used' => $attemptsUsed, 'max' => $maxAttempts]),
                 ], 403);
             }
 
@@ -164,7 +164,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Đăng nhập phòng thi thành công.',
+            'message' => __('api.auth.room_login_ok'),
             'data' => [
                 'token' => $token,
                 'attempt_id' => $attempt->id,
@@ -195,7 +195,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Đã đăng xuất thành công.',
+            'message' => __('api.auth.room_logged_out'),
         ]);
     }
 }

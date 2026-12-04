@@ -154,7 +154,7 @@ export default function ExamCode() {
         void runtime.begin(current.attemptId, current.exam.monitoring_config);
         await refreshSubmissions();
       } catch (err) {
-        setLoadError(err instanceof ApiError ? err.message : "Không tải được đề thi.");
+        setLoadError(err instanceof ApiError ? err.message : t("exam.loadFail"));
         loadedAttemptRef.current = null;
       } finally {
         setLoadingPaper(false);
@@ -269,7 +269,7 @@ export default function ExamCode() {
       await submitSolution({ programmingProblemId: currentProblem.id, language: currentLanguage, sourceCode: currentCode });
       await refreshSubmissions();
     } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : "Nộp bài thất bại, thử lại.");
+      setSubmitError(err instanceof ApiError ? err.message : t("exam.submitFail"));
     } finally {
       setSubmitting(false);
     }
@@ -366,7 +366,7 @@ export default function ExamCode() {
       >
         {locked && (
           <div className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-1.5 text-center text-xs text-danger">
-            Ca thi đã kết thúc/bị khoá ({examStatus}) — không thể nộp bài thêm.
+            {t("exam.codeClosed", { status: examStatus })}
           </div>
         )}
         <div className="flex min-h-0 flex-1">
@@ -437,7 +437,7 @@ export default function ExamCode() {
                 <select
                   value={activeToolchain?.id ?? ""}
                   onChange={(e) => setToolchainId(e.target.value)}
-                  title="Trình biên dịch trên máy của bạn"
+                  title={t("exam.codeLocalCompiler")}
                   className="h-7 max-w-[200px] rounded-md border border-line bg-surface px-2 text-xs text-fg outline-none"
                 >
                   {toolchainsForLanguage.map((t) => (

@@ -20,5 +20,7 @@
   "chat.you": "Bạn",
   "chat.proctor": "Giám thị",
   "chat.send": "Gửi",
-  "chat.close": "Đóng"
+  "chat.close": "Đóng",
+  "common.understood": "Đã hiểu",
+  "common.genericError": "Có lỗi xảy ra, thử lại sau."
 }

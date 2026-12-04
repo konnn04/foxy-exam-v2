@@ -159,9 +159,9 @@ Chỉ `SUPER_ADMIN` ở ngữ cảnh `ROOT` chỉnh được (đường dẫn `/
 | Màn hình | Hơn 1 màn hình (kể cả nhân bản, màn hình ảo), hoặc có capture card / video-in |
 | Môi trường máy | Máy ảo (khi kỳ thi chặn), đang bị điều khiển từ xa, hệ điều hành không được phép |
 | Ứng dụng cấm | Đang chạy app trong danh sách cấm mặc định |
-| Camera | Không mở được; webview không có WebRTC; là camera ảo (khi kỳ thi chặn) |
+| Camera | Không mở được; webview không có WebRTC; camera **đang dùng** là camera ảo (khi kỳ thi chặn). Camera ảo khác có trên máy không chặn: danh sách chọn ghi "(camera ảo)", không cho chọn và không bao giờ tự chọn khi có camera thật |
 | Khuôn mặt | Không thấy đúng một khuôn mặt nhìn thẳng |
-| Người thật (liveness) | Không qua thử thách chớp mắt + quay đầu (khi bật xác thực danh tính) |
+| Người thật (liveness) | Tự chạy khi camera mở và thấy đúng một khuôn mặt (chạy lại khi đổi camera); không có nút bỏ qua, trượt thì bấm "Thử lại". Khi bật xác thực danh tính, nút Bắt đầu khoá tới khi đạt và máy chủ cũng từ chối precheck thiếu `liveness: ok` |
 | Khuôn mặt đăng ký | Chưa có ảnh tham chiếu (khi bật xác thực danh tính) |
 | Camera phụ | Chưa kết nối điện thoại hoặc sai góc đặt (khi bắt buộc) |
 | Micro, chia sẻ màn hình | Khi kỳ thi bắt buộc |
@@ -242,7 +242,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Không nhìn màn hình | Không thấy mặt hoặc đang nhìn đi chỗ khác quá 1,5 s | Bài bị làm mờ, không phải vi phạm |
 | Tắt camera giữa giờ | Track camera dừng | Che bài + `CAMERA_LOST` |
 | Đổi sang camera khác | `deviceId` khác camera đã kiểm tra ở precheck | `CAMERA_TAMPERED` |
-| Dùng camera ảo (OBS Virtual Camera, ManyCam, DroidCam, NVIDIA Broadcast, v4l2loopback…) | Tên camera khớp danh sách khoảng 30 phần mềm camera ảo | Chặn ở phòng chờ và precheck (`block_virtual_camera`) |
+| Dùng camera ảo (OBS Virtual Camera, ManyCam, DroidCam, NVIDIA Broadcast, v4l2loopback…) | Tên **camera đang dùng** khớp danh sách khoảng 30 phần mềm camera ảo. Camera ảo chỉ cài trên máy được lưu ở `exam_prechecks.env.virtual_cameras` cho giám thị, không chặn | Chặn ở phòng chờ và precheck (`block_virtual_camera`); giữa giờ bật lại camera mà ra camera ảo → `VIRTUAL_CAMERA`, vẫn che bài |
 | Dừng chia sẻ màn hình | Track màn hình dừng | Che bài + `SCREEN_SHARE_STOPPED` |
 | Nói chuyện | YAMNet (MediaPipe Audio) trên máy: điểm "giọng nói" ≥ 0,5 ở 3/5 cửa sổ ~1 s; âm thanh không rời máy | `SPEECH_DETECTED` (khi bật micro) |
 | Người khác thi hộ | Agent AI so khuôn mặt với ảnh đăng ký: lệch ở 3/5 khung hình (cosine < 0,35) | `FACE_MISMATCH` (cần bật xác thực danh tính) |
@@ -612,6 +612,7 @@ Có: tài liệu được gửi tới Gemini hoặc DeepSeek bằng khoá API c�
 | [`CLIENT_EXAM_FLOW.md`](CLIENT_EXAM_FLOW.md) | Luồng app thi chi tiết, precheck, camera phụ |
 | [`REALTIME.md`](REALTIME.md) | Giao thức realtime (một số mục cũ hơn code: danh sách lệnh và loại vi phạm, xem mục 7 ở trên) |
 | [`VIOLATIONS.md`](VIOLATIONS.md) | Danh mục vi phạm |
+| [`I18N.md`](I18N.md) | Ngôn ngữ giao diện, thông báo và thông điệp API (vi/en) |
 | [`PROCTORING_TOOLS.md`](PROCTORING_TOOLS.md) | Chat, clip, CSV, sinh trắc học |
 | [`ACCOUNTS.md`](ACCOUNTS.md) | Tài khoản seed |
 | [`LINUX_TEST.md`](LINUX_TEST.md) | Chạy thử trên Linux, kịch bản kiểm tra |

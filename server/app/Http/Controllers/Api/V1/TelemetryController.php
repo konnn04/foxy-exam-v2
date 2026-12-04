@@ -28,7 +28,7 @@ class TelemetryController extends Controller
         if (!$attempt) {
             return response()->json([
                 'success' => false,
-                'message' => 'Phiên làm bài không tồn tại hoặc đã kết thúc.',
+                'message' => __('api.common.attempt_missing_or_ended'),
             ], 404);
         }
 
@@ -71,7 +71,7 @@ class TelemetryController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Đã ghi nhận op log.',
+            'message' => __('api.telemetry.op_logged'),
             'log_id' => $log->id,
         ]);
     }
@@ -90,7 +90,7 @@ class TelemetryController extends Controller
         if (!$attempt) {
             return response()->json([
                 'success' => false,
-                'message' => 'Phiên làm bài không tồn tại.',
+                'message' => __('api.common.attempt_missing'),
             ], 404);
         }
 
@@ -108,7 +108,7 @@ class TelemetryController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Đã ghi nhận vi phạm.',
+            'message' => __('api.telemetry.violation_logged'),
             'violation_id' => $violation->id,
             'current_risk_score' => $attempt->risk_score,
             'is_flagged' => $attempt->is_flagged,
@@ -129,7 +129,7 @@ class TelemetryController extends Controller
             return response()->json([
                 'status' => 'UNCONFIGURED',
                 'is_available' => false,
-                'message' => 'Chưa cấu hình domain Cloudflare Tunnel hoặc địa chỉ cho AI Worker.',
+                'message' => __('api.ai.worker_unconfigured'),
             ]);
         }
 
@@ -137,14 +137,14 @@ class TelemetryController extends Controller
             return response()->json([
                 'status' => 'ONLINE',
                 'is_available' => true,
-                'message' => 'Máy chủ AI Worker đang hoạt động bình thường.',
+                'message' => __('api.ai.worker_online'),
             ]);
         }
 
         return response()->json([
             'status' => 'OFFLINE',
             'is_available' => false,
-            'message' => 'Laptop AI Worker đang tắt hoặc không có kết nối. Các tính năng thi yêu cầu AI sẽ bị khóa.',
+            'message' => __('api.ai.worker_offline'),
         ], 503);
     }
 
@@ -181,7 +181,7 @@ class TelemetryController extends Controller
     {
         $attempt = \App\Support\AttemptResolver::for($request);
         if (!$attempt) {
-            return response()->json(['success' => false, 'message' => 'Phiên làm bài không tồn tại.'], 404);
+            return response()->json(['success' => false, 'message' => __('api.common.attempt_missing')], 404);
         }
 
         $validated = $request->validate([

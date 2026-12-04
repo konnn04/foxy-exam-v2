@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\HandleInertiaRequests::class,
             \App\Http\Middleware\AuditAdminWrites::class,
         ]);
+        $middleware->api(prepend: [\App\Http\Middleware\SetApiLocale::class]);
         $middleware->alias(['biometric' => \App\Http\Middleware\RequireBiometricConsent::class]);
         $middleware->validateCsrfTokens(except: [
             'oauth/token',

@@ -20,7 +20,7 @@ class PrecheckController extends Controller
     {
         $user = $request->user();
         if ($exam->course_id && !$user->enrolledCourses()->where('courses.id', $exam->course_id)->exists()) {
-            return response()->json(['success' => false, 'message' => 'Bạn chưa ghi danh vào môn học này.'], 403);
+            return response()->json(['success' => false, 'message' => __('api.exam.not_enrolled')], 403);
         }
 
         $v = $request->validate([
@@ -36,14 +36,14 @@ class PrecheckController extends Controller
             'device_info' => ['nullable', 'array'],
         ]);
 
-        [$row, $token] = Precheck::record($request, $user, $exam, $v['checks'], (array) $request->input('env', []), (array) ($v['device_info'] ?? []));
+        [$row, $token, $reasons] = Precheck::record($request, $user, $exam, $v['checks'], (array) $request->input('env', []), (array) ($v['device_info'] ?? []));
 
         if (!$token) {
             return response()->json([
                 'success' => false,
                 'error_code' => 'PRECHECK_FAILED',
-                'message' => $row->reasons[0] ?? 'Máy chưa đạt yêu cầu để vào thi.',
-                'reasons' => $row->reasons,
+                'message' => $reasons[0] ?? __('api.precheck.failed'),
+                'reasons' => $reasons,
             ], 422);
         }
 

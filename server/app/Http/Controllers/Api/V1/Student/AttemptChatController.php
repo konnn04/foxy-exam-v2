@@ -36,7 +36,7 @@ class AttemptChatController extends Controller
         $attempt = $this->mine($request, $id);
         $data = $request->validate(['body' => ['required', 'string', 'max:' . ProctorChat::MAX_BODY]]);
         if ($attempt->status !== 'IN_PROGRESS') {
-            return response()->json(['message' => 'Phiên thi đã kết thúc.'], 409);
+            return response()->json(['message' => __('api.common.attempt_ended')], 409);
         }
         $message = AttemptMessage::create([
             'exam_attempt_id' => $attempt->id,
