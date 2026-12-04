@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from livekit import api
@@ -13,10 +14,13 @@ from .pipeline import Pipeline
 from .supervisor import Supervisor
 
 log = logging.getLogger("agent")
-RECONCILE_EVERY = 30.0
+RECONCILE_EVERY = float(os.getenv("AGENT_RECONCILE_SECONDS", "10"))
 
 
 def create_app(cfg: Config | None = None) -> FastAPI:
+    if not logging.getLogger().handlers:
+        logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+        logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = cfg or Config.from_env()
     core, ai = Core(cfg), AI(cfg)
     sup = Supervisor(cfg, core, Pipeline(core, ai))

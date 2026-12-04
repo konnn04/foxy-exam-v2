@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import time
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
@@ -11,6 +13,7 @@ from .frames import annotate_boxes
 from .rules import IdentityRule, MultiPersonRule, ObjectRule, PhoneDriftRule
 
 INFO_TTL = 30.0  # how long the attempt's config is trusted before the core is asked again
+log = logging.getLogger("agent")
 FRAME_STALE_SEC = 15.0  # maximum age for bundling companion stream frames (camera / phone / screen)
 SCREEN_LABELS = {"laptop", "tv", "monitor"}
 
@@ -40,7 +43,19 @@ class Pipeline:
 
     async def _info(self, key: str, st: State, resolve: Resolve, now: float) -> AttemptInfo | None:
         if now - st.info_at > INFO_TTL:
+            first = st.info_at == 0
             st.info, st.info_at = await resolve(), now
+            if first:
+                i = st.info
+                if i is None:
+                    log.warning("%s: the core gave no attempt info (wrong CORE_URL / RT_INTERNAL_SECRET, or unknown attempt)", key)
+                else:
+                    log.info(
+                        "%s: attempt %s running=%s ai_identity=%s (reference=%s) ai_objects=%s phone_objects=%s",
+                        key, i.attempt_id, i.running, i.ai_identity, i.has_reference, i.ai_objects, i.extra_camera_objects,
+                    )
+                    if i.running and not (i.ai_identity or i.ai_objects or i.extra_camera_objects):
+                        log.info("%s: the exam turns on no AI check, frames are not analysed", key)
         return st.info
 
     async def _references(self, st: State, info: AttemptInfo) -> list[np.ndarray] | None:
