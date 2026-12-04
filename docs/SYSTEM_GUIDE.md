@@ -380,7 +380,8 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC.
   - App thi và giám thị dùng JWT ngắn hạn (`RT_JWT_SECRET`). Token của thí sinh chỉ gửi được dữ liệu cho đúng lượt thi của mình.
 - **Proxy tin cậy:** chỉ dải IP nội bộ được đặt `X-Forwarded-For`, nên client không giả IP được.
 - **Token lưu dạng băm:** precheck, khoá phiên, link camera điện thoại, link đăng ký khuôn mặt.
-- **Cập nhật app:** ký minisign. Khoá bí mật `foxyexam-updater.key` không được commit.
+- **Cập nhật app:** ký minisign. Khoá bí mật `foxyexam-updater.key` không được commit. Quy trình phát hành: `docs/CLIENT_RELEASE.md`.
+- **Phiên bản client tối thiểu:** `FOXY_MIN_CLIENT_VERSION`, client cũ nhận 426 và được đưa sang cửa sổ cập nhật. Giới hạn chống sửa app: `docs/CLIENT_SECURITY.md`.
 
 ---
 

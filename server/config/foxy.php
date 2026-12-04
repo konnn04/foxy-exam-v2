@@ -9,4 +9,8 @@ return [
         // minutes between passing the precheck and pressing "Bắt đầu"
         'ttl' => (int) env('PRECHECK_TTL_MINUTES', 15),
     ],
+    'client' => [
+        // oldest FoxyClient (X-Foxy-Client header) the student API accepts; null = no check
+        'min_version' => env('FOXY_MIN_CLIENT_VERSION') ?: null,
+    ],
 ];
