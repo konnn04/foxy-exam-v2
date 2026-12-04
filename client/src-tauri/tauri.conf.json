@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "update",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --auto-select-desktop-capture-source=\"Entire screen\"",
         "title": "FoxyExam",
         "url": "index.html",
         "width": 380,
@@ -26,6 +27,7 @@
       },
       {
         "label": "auth",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --auto-select-desktop-capture-source=\"Entire screen\"",
         "title": "Foxy Exam — Đăng nhập",
         "url": "index.html",
         "width": 960,
@@ -38,6 +40,7 @@
       },
       {
         "label": "main",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --auto-select-desktop-capture-source=\"Entire screen\"",
         "title": "Foxy Exam",
         "url": "index.html",
         "width": 1240,
@@ -52,6 +55,7 @@
       },
       {
         "label": "exam-classic",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --auto-select-desktop-capture-source=\"Entire screen\"",
         "title": "Foxy Exam — Phòng thi",
         "url": "index.html",
         "width": 1200,
@@ -66,6 +70,7 @@
       },
       {
         "label": "exam-code",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --auto-select-desktop-capture-source=\"Entire screen\"",
         "title": "Foxy Exam — Phòng thi lập trình",
         "url": "index.html",
         "width": 1360,
