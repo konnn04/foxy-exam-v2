@@ -3,6 +3,8 @@ import { router, usePage } from '@inertiajs/react';
 import {
   BookOpenText,
   Building2,
+  Coins,
+  Sparkles,
   ClipboardList,
   Eye,
   EllipsisVertical,
@@ -67,6 +69,7 @@ function navFor(can: Capabilities, isPlatform: boolean, pending: number, newLead
           { id: 'platform', label: 'Tổng quan', icon: LayoutDashboard, href: '/admin/platform' },
           { id: 'organizations', label: 'Đơn vị sử dụng', icon: Building2, href: '/admin/organizations' },
           { id: 'saas-plans', label: 'Gói dịch vụ', icon: Package, href: '/admin/saas-plans' },
+          { id: 'credits', label: 'Tài khoản & tín dụng', icon: Coins, href: '/admin/platform/credits' },
           { id: 'users', label: 'Tài khoản quản trị', icon: Users, href: '/admin/users' },
         ],
       },
@@ -81,6 +84,7 @@ function navFor(can: Capabilities, isPlatform: boolean, pending: number, newLead
         label: 'Hệ thống',
         items: [
           { id: 'health', label: 'Tình trạng hệ thống', icon: HeartPulse, href: '/admin/platform/health' },
+          { id: 'system-ai', label: 'AI hệ thống', icon: Sparkles, href: '/admin/platform/ai' },
           { id: 'audit', label: 'Lịch sử thao tác', icon: ScrollText, href: '/admin/audit-log' },
           { id: 'site', label: 'Nội dung trang web', icon: Globe, href: '/admin/site' },
         ],

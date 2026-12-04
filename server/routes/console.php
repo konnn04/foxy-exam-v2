@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 // Runs inside the container through `php artisan schedule:work` (docker/start.sh, RUN_SCHEDULER=true).
 Schedule::command('attempts:sweep')->everyMinute()->withoutOverlapping(5);
+Schedule::command('credits:daily')->dailyAt('01:00')->withoutOverlapping(30);

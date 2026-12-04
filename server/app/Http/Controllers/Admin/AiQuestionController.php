@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\QuestionSet;
+use App\Services\CreditService;
 use App\Services\QuestionGenerator;
 use App\Services\TenantContext;
 use App\Support\Audit;
@@ -56,7 +57,7 @@ class AiQuestionController extends Controller
     {
         abort_unless($this->tenant->capabilities()['orgSettings'], 403);
         try {
-            $r = $gen->generate($this->tenant->current(), ['count' => 1, 'kinds' => ['true_false'], 'difficulty' => 'EASY', 'language' => 'vi', 'points' => 1, 'instructions' => null], 'Hà Nội là thủ đô của Việt Nam.');
+            $r = $gen->call($gen->ownConfig($this->tenant->current()), ['count' => 1, 'kinds' => ['true_false'], 'difficulty' => 'EASY', 'language' => 'vi', 'points' => 1, 'instructions' => null], 'Hà Nội là thủ đô của Việt Nam.');
 
             return response()->json(['ok' => count($r['questions']) > 0, 'model' => $r['model']]);
         } catch (RuntimeException $e) {
@@ -105,7 +106,7 @@ class AiQuestionController extends Controller
         return response()->json(['prompt' => QuestionGenerator::systemPrompt($this->options($request))]);
     }
 
-    public function generate(Request $request, int $id, QuestionGenerator $gen)
+    public function generate(Request $request, int $id, QuestionGenerator $gen, CreditService $credits)
     {
         $qs = $this->questionSet($id);
         $o = $this->options($request);
@@ -120,7 +121,7 @@ class AiQuestionController extends Controller
         }
 
         try {
-            $result = $gen->generate($this->tenant->current(), $o, $text, $file ? ['mime' => $file->getMimeType(), 'data' => $file->get()] : null);
+            $result = $gen->generate($this->tenant->current(), $o, $text, $file ? ['mime' => $file->getMimeType(), 'data' => $file->get()] : null, "ai:set:{$qs->id}");
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
@@ -129,9 +130,9 @@ class AiQuestionController extends Controller
             return response()->json(['message' => 'Không kết nối được tới nhà cung cấp AI. Thử lại sau ít phút.'], 502);
         }
 
-        Audit::record('bank.ai_generate', "Tạo {$o['count']} câu bằng AI cho bộ đề #{$qs->id}", 'bank', $qs->id, ['model' => $result['model'], 'returned' => count($result['questions'])]);
+        Audit::record('bank.ai_generate', "Tạo {$o['count']} câu bằng AI cho bộ đề #{$qs->id}", 'bank', $qs->id, ['model' => $result['model'], 'returned' => count($result['questions']), 'source' => $result['source'], 'charged' => $result['charged']]);
 
-        return response()->json($result);
+        return response()->json([...$result, 'ai_credits' => $credits->balance($this->tenant->current(), 'ai')]);
     }
 
     /** JSON pasted back from a chatbot (manual mode). */

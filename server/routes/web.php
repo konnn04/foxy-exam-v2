@@ -722,6 +722,8 @@ Route::middleware(['auth'])->group(function () {
             'display_name' => ['required', 'string', 'max:100'],
             'price' => ['required', 'numeric', 'min:0'],
             'max_exams_per_month' => ['required', 'integer', 'min:1'],
+            'exam_credits_per_cycle' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'ai_credits_per_cycle' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'max_students_per_exam' => ['required', 'integer', 'min:1'],
             'storage_limit_gb' => ['required', 'integer', 'min:1'],
             'has_ai_proctoring' => ['nullable', 'boolean'],
@@ -733,6 +735,8 @@ Route::middleware(['auth'])->group(function () {
             'display_name' => $validated['display_name'],
             'price' => $validated['price'],
             'max_exams_per_month' => $validated['max_exams_per_month'],
+            'exam_credits_per_cycle' => $validated['exam_credits_per_cycle'] ?? null,
+            'ai_credits_per_cycle' => $validated['ai_credits_per_cycle'] ?? null,
             'max_students_per_exam' => $validated['max_students_per_exam'],
             'storage_limit_gb' => $validated['storage_limit_gb'],
             'has_ai_proctoring' => $validated['has_ai_proctoring'] ?? false,
@@ -751,6 +755,8 @@ Route::middleware(['auth'])->group(function () {
             'display_name' => ['required', 'string', 'max:100'],
             'price' => ['required', 'numeric', 'min:0'],
             'max_exams_per_month' => ['required', 'integer', 'min:1'],
+            'exam_credits_per_cycle' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'ai_credits_per_cycle' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'max_students_per_exam' => ['required', 'integer', 'min:1'],
             'storage_limit_gb' => ['required', 'integer', 'min:1'],
             'has_ai_proctoring' => ['nullable', 'boolean'],
@@ -761,6 +767,8 @@ Route::middleware(['auth'])->group(function () {
             'display_name' => $validated['display_name'],
             'price' => $validated['price'],
             'max_exams_per_month' => $validated['max_exams_per_month'],
+            'exam_credits_per_cycle' => $validated['exam_credits_per_cycle'] ?? null,
+            'ai_credits_per_cycle' => $validated['ai_credits_per_cycle'] ?? null,
             'max_students_per_exam' => $validated['max_students_per_exam'],
             'storage_limit_gb' => $validated['storage_limit_gb'],
             'has_ai_proctoring' => $validated['has_ai_proctoring'] ?? false,
@@ -1122,9 +1130,11 @@ Route::middleware(['auth'])->group(function () {
         // The ACTIVE organization (also for a Super Admin viewing a school) — never the account's own org
         $org = app(TenantContext::class)->current();
 
-        $quotaCheck = $quotaService->canCreateExam($org);
-        if (!$quotaCheck['allowed']) {
-            return back()->withErrors(['message' => $quotaCheck['message']]);
+        // exam credits replace the monthly cap (the cap is the default allowance): docs/SYSTEM_GUIDE.md, "Tín dụng"
+        $credits = app(\App\Services\CreditService::class);
+        $examCost = \App\Support\SystemAi::examCost();
+        if ($credits->balance($org, 'exam') < $examCost) {
+            return back()->withErrors(['message' => (new \App\Exceptions\InsufficientCredits('exam', $credits->balance($org, 'exam'), $examCost))->getMessage()]);
         }
 
         $validated = $request->validate([
@@ -1194,24 +1204,33 @@ Route::middleware(['auth'])->group(function () {
         $monitoringConfig = \App\Support\MonitoringConfig::fromRequest($monitoringConfig, $validated);
         \App\Support\MonitoringConfig::assertServicesReachable($monitoringConfig);
 
-        $exam = Exam::create([
-            'organization_id' => $org->id,
-            'course_id' => $validated['course_id'],
-            'question_set_id' => $questionSet->id,
-            'title' => $validated['title'],
-            'code' => 'FOXY-' . strtoupper(Str::random(6)),
-            'type' => $examType,
-            'status' => $validated['status'] ?? 'PUBLISHED',
-            'duration_minutes' => $validated['duration_minutes'],
-            'start_time' => $validated['start_time'] ?? null,
-            'end_time' => $validated['end_time'] ?? null,
-            'max_attempts' => $validated['max_attempts'] ?? null,
-            'monitoring_config' => $monitoringConfig,
-            'created_by' => $currentUser->id,
-        ]);
+        try {
+            $exam = DB::transaction(function () use ($org, $validated, $questionSet, $examType, $monitoringConfig, $currentUser, $syncProctors, $credits, $examCost) {
+                $exam = Exam::create([
+                    'organization_id' => $org->id,
+                    'course_id' => $validated['course_id'],
+                    'question_set_id' => $questionSet->id,
+                    'title' => $validated['title'],
+                    'code' => 'FOXY-' . strtoupper(Str::random(6)),
+                    'type' => $examType,
+                    'status' => $validated['status'] ?? 'PUBLISHED',
+                    'duration_minutes' => $validated['duration_minutes'],
+                    'start_time' => $validated['start_time'] ?? null,
+                    'end_time' => $validated['end_time'] ?? null,
+                    'max_attempts' => $validated['max_attempts'] ?? null,
+                    'monitoring_config' => $monitoringConfig,
+                    'created_by' => $currentUser->id,
+                ]);
 
-        $exam->proctors()->sync($syncProctors($org->id, $validated['proctor_ids'] ?? [], $currentUser->id));
-        $exam->excludedStudents()->sync(\App\Support\Roster::onlyEnrolled((int) $exam->course_id, $validated['excluded_student_ids'] ?? []));
+                $exam->proctors()->sync($syncProctors($org->id, $validated['proctor_ids'] ?? [], $currentUser->id));
+                $exam->excludedStudents()->sync(\App\Support\Roster::onlyEnrolled((int) $exam->course_id, $validated['excluded_student_ids'] ?? []));
+                $credits->consume($org, 'exam', $examCost, "exam:{$exam->id}", $exam->title);
+
+                return $exam;
+            });
+        } catch (\App\Exceptions\InsufficientCredits $e) {
+            return back()->withErrors(['message' => $e->getMessage()]);
+        }
 
         $quotaService->recordExamCreated($org);
 
@@ -2054,6 +2073,14 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/platform/health.json', [\App\Http\Controllers\Admin\PlatformController::class, 'healthJson']);
     Route::get('/platform/services', [\App\Http\Controllers\Admin\PlatformController::class, 'services']);
     Route::post('/platform/services', [\App\Http\Controllers\Admin\PlatformController::class, 'updateServices']);
+    Route::get('/platform/ai', [\App\Http\Controllers\Admin\PlatformAiController::class, 'show']);
+    Route::post('/platform/ai', [\App\Http\Controllers\Admin\PlatformAiController::class, 'update']);
+    Route::post('/platform/ai/test', [\App\Http\Controllers\Admin\PlatformAiController::class, 'test'])->middleware('throttle:5,1');
+    Route::get('/platform/credits', [\App\Http\Controllers\Admin\PlatformCreditsController::class, 'index']);
+    Route::get('/platform/credits/{id}', [\App\Http\Controllers\Admin\PlatformCreditsController::class, 'show'])->whereNumber('id');
+    Route::post('/platform/credits/{id}/adjust', [\App\Http\Controllers\Admin\PlatformCreditsController::class, 'adjust'])->whereNumber('id');
+    Route::post('/platform/credits/{id}/system-ai', [\App\Http\Controllers\Admin\PlatformCreditsController::class, 'systemAi'])->whereNumber('id');
+    Route::post('/platform/credits/{id}/plan', [\App\Http\Controllers\Admin\PlatformCreditsController::class, 'plan'])->whereNumber('id');
     Route::get('/leads', [\App\Http\Controllers\Admin\LeadController::class, 'index']);
     Route::post('/leads/questions/{id}/resolve', [\App\Http\Controllers\Admin\LeadController::class, 'resolveQuestion'])->whereNumber('id');
     Route::post('/leads/{id}', [\App\Http\Controllers\Admin\LeadController::class, 'update'])->whereNumber('id');
@@ -2073,6 +2100,10 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/question-sets/{id}/ai/generate', [\App\Http\Controllers\Admin\AiQuestionController::class, 'generate'])->whereNumber('id')->middleware('throttle:10,1');
     Route::post('/question-sets/{id}/ai/parse', [\App\Http\Controllers\Admin\AiQuestionController::class, 'parse'])->whereNumber('id');
     Route::post('/question-sets/{id}/ai/save', [\App\Http\Controllers\Admin\AiQuestionController::class, 'save'])->whereNumber('id');
+    Route::post('/question-sets/from-file/prompt', [\App\Http\Controllers\Admin\AiQuestionSetController::class, 'prompt']);
+    Route::post('/question-sets/from-file/generate', [\App\Http\Controllers\Admin\AiQuestionSetController::class, 'generate'])->middleware('throttle:10,1');
+    Route::post('/question-sets/from-file/parse', [\App\Http\Controllers\Admin\AiQuestionSetController::class, 'parse']);
+    Route::post('/question-sets/from-file/save', [\App\Http\Controllers\Admin\AiQuestionSetController::class, 'save']);
     // "Xem trước": one paper dealt exactly like an exam would (QuestionSettings::draw); limit/ratio may be unsaved edits
     Route::get('/question-sets/{id}/sample-paper', function (Request $request, int $id) {
         $qs = QuestionSet::findOrFail($id);

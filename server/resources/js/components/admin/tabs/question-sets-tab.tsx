@@ -1,11 +1,13 @@
 import { formatDate } from '@/lib/datetime';
-import React from 'react';
+import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Code, Library, ListChecks, Pencil, Trash2 } from 'lucide-react';
+import { Code, Library, ListChecks, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import type { QuestionSetItem } from '@/types/admin';
 import { FxButton, IconButton, PageHeader, Pill } from '@/components/foxy/ui';
 import { useDialog } from '@/components/foxy/dialogs';
 import { FxList, NameCell } from '@/components/foxy/fx-list';
+import { AiImportModal } from '@/components/foxy/ai-import-modal';
+import { AiCreditBadge, useAiRun } from '@/components/foxy/ai-shared';
 
 export type QuestionSetRow = QuestionSetItem;
 
@@ -20,8 +22,10 @@ const SET_STATUS = {
   ARCHIVED: { label: 'Lưu trữ', tone: 'outline' as const },
 };
 
-export function QuestionSetsTab({ questionSets = [] }: QuestionSetsTabProps) {
+export function QuestionSetsTab({ questionSets = [], courses = [] }: QuestionSetsTabProps) {
   const dialog = useDialog();
+  const run = useAiRun();
+  const [importing, setImporting] = useState(false);
   const open = (q: QuestionSetRow) => router.visit(`/admin/question-sets/${q.id}`);
 
   const remove = async (q: QuestionSetRow) => {
@@ -39,8 +43,12 @@ export function QuestionSetsTab({ questionSets = [] }: QuestionSetsTabProps) {
       <PageHeader
         title="Ngân hàng đề"
         desc="Bộ đề phổ thông (trắc nghiệm, tự luận, câu nhóm) và bộ bài lập trình (testcase, chấm tự động)."
+        badges={<AiCreditBadge run={run} />}
         actions={
           <>
+            <FxButton icon={Sparkles} onClick={() => setImporting(true)}>
+              Tạo bộ đề từ file (AI)
+            </FxButton>
             <FxButton icon={ListChecks} onClick={() => router.visit('/admin/question-sets/new/classical')}>
               Bộ đề phổ thông
             </FxButton>
@@ -127,6 +135,7 @@ export function QuestionSetsTab({ questionSets = [] }: QuestionSetsTabProps) {
         )}
       />
 
+      <AiImportModal open={importing} onClose={() => setImporting(false)} courses={courses} />
     </div>
   );
 }

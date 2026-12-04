@@ -19,6 +19,8 @@ export type NavTab =
   | 'platform'
   | 'leads'
   | 'health'
+  | 'system-ai'
+  | 'credits'
   | 'audit'
   | 'announcements'
   | 'analytics'

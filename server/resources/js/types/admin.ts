@@ -105,12 +105,47 @@ export interface PlanItem {
   price: number;
   billing_cycle: 'ONCE' | 'MONTHLY' | 'YEARLY';
   max_exams_per_month: number;
+  /** null = default (exam: max_exams_per_month, AI: 30; FREE AI: 5) */
+  exam_credits_per_cycle: number | null;
+  ai_credits_per_cycle: number | null;
   max_students_per_exam: number;
   storage_limit_gb: number;
   has_ai_proctoring: boolean;
   has_code_replay: boolean;
   is_active: boolean;
   organizations_count?: number;
+}
+
+export interface LedgerRow {
+  id: number;
+  kind: 'exam' | 'ai';
+  delta: number;
+  balance_after: number;
+  reason: 'grant' | 'renewal' | 'topup' | 'usage' | 'refund' | 'adjust';
+  ref: string | null;
+  note: string | null;
+  actor: string | null;
+  created_at: string | null;
+}
+
+export interface LedgerPage {
+  data: LedgerRow[];
+  current_page: number;
+  last_page: number;
+  total: number;
+}
+
+/** Read-only balances of the active organization (/admin/saas-plans). */
+export interface OrgCredits {
+  exam_credits: number;
+  ai_credits: number;
+  exam_allowance: number;
+  ai_allowance: number;
+  renews_at: string | null;
+  allow_system_ai: boolean;
+  exam_cost: number;
+  ai_cost: number;
+  ledger: LedgerPage;
 }
 
 export interface InvoiceItem {

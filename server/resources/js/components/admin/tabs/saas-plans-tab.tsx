@@ -5,7 +5,9 @@ import type { PlanItem } from '@/types/admin';
 import { Field, FxButton, FxInput, IconButton, Meter, Modal, PageHeader, Panel, PanelTitle, Pill, Segmented, ToggleList } from '@/components/foxy/ui';
 import { useDialog } from '@/components/foxy/dialogs';
 import { BillingTab } from './billing-tab';
-import type { InvoiceItem } from '@/types/admin';
+import type { InvoiceItem, OrgCredits } from '@/types/admin';
+import { CreditLedger } from '@/components/foxy/credit-ledger';
+import { formatDate } from '@/lib/datetime';
 import { cn } from '@/lib/utils';
 
 interface Quota {
@@ -25,10 +27,26 @@ interface SaasPlansTabProps {
   currentOrgPlan?: string;
   invoices?: InvoiceItem[];
   isSuperAdmin?: boolean;
+  credits?: OrgCredits;
 }
 
 const money = (n: number) => (Number(n) === 0 ? '0 đ' : `${Number(n).toLocaleString('vi-VN')} đ`);
-const EMPTY = { name: '', display_name: '', price: 990000, max_exams_per_month: 20, max_students_per_exam: 100, storage_limit_gb: 25, has_ai_proctoring: true, has_code_replay: true };
+type PlanForm = {
+  name: string;
+  display_name: string;
+  price: number;
+  max_exams_per_month: number;
+  exam_credits_per_cycle: number | null;
+  ai_credits_per_cycle: number | null;
+  max_students_per_exam: number;
+  storage_limit_gb: number;
+  has_ai_proctoring: boolean;
+  has_code_replay: boolean;
+};
+const EMPTY: PlanForm = { name: '', display_name: '', price: 990000, max_exams_per_month: 20, exam_credits_per_cycle: null, ai_credits_per_cycle: 100, max_students_per_exam: 100, storage_limit_gb: 25, has_ai_proctoring: true, has_code_replay: true };
+const optionalInt = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.floor(Number(v) || 0)));
+const examAllowance = (p: Pick<PlanItem, 'exam_credits_per_cycle' | 'max_exams_per_month'>) => p.exam_credits_per_cycle ?? p.max_exams_per_month;
+const aiAllowance = (p: Pick<PlanItem, 'ai_credits_per_cycle' | 'name'>) => p.ai_credits_per_cycle ?? (p.name === 'FREE' ? 5 : 30);
 
 export function SaasPlansTab(props: SaasPlansTabProps) {
   return props.canManage ? <PlatformPlans {...props} /> : <OrganizationQuota {...props} />;
@@ -40,7 +58,7 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
   const dialog = useDialog();
   const [view, setView] = useState<'plans' | 'invoices'>('plans');
   const [editing, setEditing] = useState<PlanItem | 'new' | null>(null);
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState<PlanForm>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [processing, setProcessing] = useState(false);
 
@@ -54,6 +72,8 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
             display_name: plan.display_name,
             price: plan.price,
             max_exams_per_month: plan.max_exams_per_month,
+            exam_credits_per_cycle: plan.exam_credits_per_cycle ?? null,
+            ai_credits_per_cycle: plan.ai_credits_per_cycle ?? null,
             max_students_per_exam: plan.max_students_per_exam,
             storage_limit_gb: plan.storage_limit_gb,
             has_ai_proctoring: plan.has_ai_proctoring,
@@ -172,6 +192,14 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
             <FxInput type="number" min={1} suffix="GB" value={form.storage_limit_gb} onChange={(e) => setForm({ ...form, storage_limit_gb: Number(e.target.value) })} />
           </Field>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Credit thi / chu kỳ" optional error={errors.exam_credits_per_cycle} hint={`Để trống: bằng số kỳ thi / tháng (${form.max_exams_per_month}).`}>
+            <FxInput type="number" min={0} value={form.exam_credits_per_cycle ?? ''} onChange={(e) => setForm({ ...form, exam_credits_per_cycle: optionalInt(e.target.value) })} />
+          </Field>
+          <Field label="Credit AI / chu kỳ" optional error={errors.ai_credits_per_cycle} hint={`Để trống: ${form.name === 'FREE' ? 5 : 30} credit. Mỗi bộ đề tạo bằng AI hệ thống trừ credit AI.`}>
+            <FxInput type="number" min={0} value={form.ai_credits_per_cycle ?? ''} onChange={(e) => setForm({ ...form, ai_credits_per_cycle: optionalInt(e.target.value) })} />
+          </Field>
+        </div>
         <ToggleList
           items={[
             { key: 'ai', label: 'Giám sát AI', desc: 'Xác thực khuôn mặt, phát hiện vật cấm', checked: form.has_ai_proctoring, onChange: (v) => setForm({ ...form, has_ai_proctoring: v }) },
@@ -183,9 +211,11 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
   );
 }
 
-function PlanFacts({ plan }: { plan: Pick<PlanItem, 'max_exams_per_month' | 'max_students_per_exam' | 'storage_limit_gb' | 'has_ai_proctoring' | 'has_code_replay'> }) {
+function PlanFacts({ plan }: { plan: Pick<PlanItem, 'name' | 'max_exams_per_month' | 'exam_credits_per_cycle' | 'ai_credits_per_cycle' | 'max_students_per_exam' | 'storage_limit_gb' | 'has_ai_proctoring' | 'has_code_replay'> }) {
   const rows: [string, React.ReactNode][] = [
     ['Kỳ thi / tháng', plan.max_exams_per_month.toLocaleString('en')],
+    ['Credit thi / chu kỳ', examAllowance(plan).toLocaleString('en')],
+    ['Credit AI / chu kỳ', aiAllowance(plan).toLocaleString('en')],
     ['Thí sinh / kỳ', plan.max_students_per_exam.toLocaleString('en')],
     ['Lưu trữ', `${plan.storage_limit_gb} GB`],
     ['Giám sát AI', <Flag on={plan.has_ai_proctoring} />],
@@ -217,7 +247,34 @@ function Flag({ on }: { on: boolean }) {
 
 /* ------------------------------------------------------------ organization: read-only quota */
 
-function OrganizationQuota({ plans, myOrgQuota, currentOrgPlan }: SaasPlansTabProps) {
+/** Balances and the organization's own ledger (read-only; top-ups are done by the platform). */
+function CreditsPanel({ credits }: { credits: OrgCredits }) {
+  const tile = (label: string, value: number, allowance: number, sub: string) => (
+    <div className="flex flex-col gap-2 bg-card px-4 py-3.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className={cn('font-mono text-lg font-semibold', value === 0 && 'text-danger-fg')}>
+        {value.toLocaleString('vi-VN')} <span className="text-sm text-muted-foreground">/ {allowance.toLocaleString('vi-VN')}</span>
+      </span>
+      <Meter value={allowance ? Math.min(100, (value / allowance) * 100) : 0} />
+      <span className="text-xs text-muted-foreground">{sub}</span>
+    </div>
+  );
+  return (
+    <Panel className="flex flex-col gap-4">
+      <PanelTitle
+        title="Tín dụng (credit)"
+        desc={`Mỗi kỳ thi mới trừ ${credits.exam_cost} credit thi. Mỗi lần tạo câu hỏi bằng AI hệ thống trừ ${credits.ai_cost} credit AI; dùng khoá API riêng của trường thì không tốn credit.${credits.renews_at ? ` Cấp lại theo gói ngày ${formatDate(credits.renews_at)}.` : ''}`}
+      />
+      <div className="grid gap-px overflow-hidden rounded-lg border border-border bg-border" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))' }}>
+        {tile('Credit thi còn lại', credits.exam_credits, credits.exam_allowance, 'Hạn mức của chu kỳ')}
+        {tile('Credit AI còn lại', credits.ai_credits, credits.ai_allowance, credits.allow_system_ai ? 'Dùng cho AI hệ thống' : 'AI hệ thống chưa được mở cho đơn vị')}
+      </div>
+      <CreditLedger ledger={credits.ledger} onPage={(page) => router.get(window.location.pathname, { ledger_page: page }, { only: ['credits'], preserveState: true, preserveScroll: true, replace: true })} />
+    </Panel>
+  );
+}
+
+function OrganizationQuota({ plans, myOrgQuota, currentOrgPlan, credits }: SaasPlansTabProps) {
   const q = myOrgQuota;
   const used = q ? (q.exams_limit ? (q.exams_used / q.exams_limit) * 100 : 0) : 0;
   const current = plans.find((p) => p.display_name === q?.plan_name || p.name === currentOrgPlan);
@@ -259,6 +316,8 @@ function OrganizationQuota({ plans, myOrgQuota, currentOrgPlan }: SaasPlansTabPr
           </div>
         </Panel>
       )}
+
+      {credits && <CreditsPanel credits={credits} />}
 
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))' }}>
         {plans.map((p) => {

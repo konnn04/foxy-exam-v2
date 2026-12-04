@@ -69,15 +69,17 @@ class AdminController extends Controller
         $user = $request->user();
         $org = $user->organization;
 
-        // 1. Enforce SaaS Quota limit
-        $quotaCheck = $this->quotaService->canCreateExam($org);
-        if (!$quotaCheck['allowed']) {
+        // 1. Exam credits (they replace the monthly cap, same rule as the web form)
+        $credits = app(\App\Services\CreditService::class);
+        $examCost = \App\Support\SystemAi::examCost();
+        $balance = $credits->balance($org, 'exam');
+        if ($balance < $examCost) {
             return response()->json([
                 'success' => false,
                 'error_code' => 'QUOTA_EXCEEDED',
-                'message' => $quotaCheck['message'],
-                'current' => $quotaCheck['current'],
-                'limit' => $quotaCheck['limit'],
+                'message' => (new \App\Exceptions\InsufficientCredits('exam', $balance, $examCost))->getMessage(),
+                'current' => $balance,
+                'limit' => $examCost,
             ], 403);
         }
 
@@ -95,22 +97,31 @@ class AdminController extends Controller
             }
         }
 
-        // 3. Create the exam
-        $exam = Exam::create([
-            'organization_id' => $org->id,
-            'course_id' => $validated['course_id'],
-            'title' => $validated['title'],
-            'code' => 'FOXY-' . strtoupper(Str::random(6)),
-            'description' => $validated['description'] ?? null,
-            'type' => $validated['type'],
-            'status' => 'PUBLISHED',
-            'start_time' => now(),
-            'end_time' => now()->addDays(7),
-            'duration_minutes' => $validated['duration_minutes'],
-            'max_attempts' => $validated['max_attempts'] ?? 1,
-            'monitoring_config' => $validated['monitoring_config'] ?? [],
-            'created_by' => $user->id,
-        ]);
+        // 3. Create the exam and take its credits together
+        try {
+            $exam = \Illuminate\Support\Facades\DB::transaction(function () use ($org, $validated, $user, $credits, $examCost) {
+                $exam = Exam::create([
+                    'organization_id' => $org->id,
+                    'course_id' => $validated['course_id'],
+                    'title' => $validated['title'],
+                    'code' => 'FOXY-' . strtoupper(Str::random(6)),
+                    'description' => $validated['description'] ?? null,
+                    'type' => $validated['type'],
+                    'status' => 'PUBLISHED',
+                    'start_time' => now(),
+                    'end_time' => now()->addDays(7),
+                    'duration_minutes' => $validated['duration_minutes'],
+                    'max_attempts' => $validated['max_attempts'] ?? 1,
+                    'monitoring_config' => $validated['monitoring_config'] ?? [],
+                    'created_by' => $user->id,
+                ]);
+                $credits->consume($org, 'exam', $examCost, "exam:{$exam->id}", $exam->title);
+
+                return $exam;
+            });
+        } catch (\App\Exceptions\InsufficientCredits $e) {
+            return response()->json(['success' => false, 'error_code' => 'QUOTA_EXCEEDED', 'message' => $e->getMessage()], 403);
+        }
 
         // 4. Record usage count
         $this->quotaService->recordExamCreated($org);
