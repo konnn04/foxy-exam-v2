@@ -16,6 +16,8 @@ import { clipRecorderActive, startClipRecorder, stopClipRecorder } from "./clipR
 import { systemLoad } from "./sysinfo";
 import { FaceMonitor, type VisionSample } from "./vision";
 import { isLookingAway } from "./vision-core";
+import { isVirtualCamera } from "./environment";
+import { translate, useI18n } from "./i18n";
 
 export const SPOT_CHECK_SECONDS = 10;
 
@@ -47,6 +49,7 @@ const UNBLUR_AFTER_MS = 600;
  *   await rt.end();              // on submit / leave: stops everything, releases the camera
  */
 export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefined) {
+  useI18n(); // notices below are translated while rendering
   const [status, setStatus] = useState<RtStatus>("off");
   const [warning, setWarning] = useState<ExamWarning | null>(null);
   const [paused, setPaused] = useState(false);
@@ -108,7 +111,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
         onStatus: setStatus,
         onEnd: (s) => setEnded(s),
         onCommand: (cmd: RtCommand) => {
-          if (cmd.type === "WARN") setWarning({ id: cmd.id, message: cmd.message || "Giám thị nhắc nhở bạn." });
+          if (cmd.type === "WARN") setWarning({ id: cmd.id, message: cmd.message || translate("rt.warnDefault") });
           else if (cmd.type === "PAUSE") setPaused(true);
           else if (cmd.type === "RESUME") setPaused(false);
           else if (cmd.type === "FORCE_END") setEnded("force_ended");
@@ -194,7 +197,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
         // the exam goes on; the proctor still sees the camera, only the on-device analysis is off
         m.stop();
         console.error("[vision] MediaPipe không chạy:", err);
-        setVisionError(err instanceof Error ? err.message : "Không bật được phân tích khuôn mặt");
+        setVisionError(err instanceof Error ? err.message : translate("rt.vision.startFail"));
       }
     },
     [client, guard],
@@ -224,7 +227,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
             const wasLost = phoneEverLive.current;
             phoneEverLive.current = true;
             if (wasLost && active.current) {
-              setPhoneIssue("Camera phụ vừa kết nối lại. Bắt buộc bấm “Kiểm tra lại góc đặt” để xác thực vị trí ngồi và laptop trước khi tiếp tục.");
+              setPhoneIssue("rt.phone.reconnected");
             }
           }
           const now = Date.now();
@@ -247,17 +250,17 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
             return true;
           };
           if (sig.type === "PHONE_SCREEN_OFF" || sig.visibility === "hidden") {
-            setPhoneIssue("Màn hình điện thoại phụ đã bị tắt hoặc trình duyệt bị ẩn. Hãy mở lại trang camera trên điện thoại và kiểm tra lại góc đặt.");
+            setPhoneIssue("rt.phone.screenOff");
             if (throttle("screen_off")) {
               guard.report("PHONE_SCREEN_OFF", "HIGH", "Điện thoại giám sát phụ bị tắt màn hình hoặc chuyển sang ứng dụng khác");
             }
           } else if (sig.type === "CAMERA_SWITCHED" || sig.type === "CAMERA_SWITCH_ATTEMPTED") {
-            setPhoneIssue("Phát hiện thao tác đổi camera trên điện thoại phụ. Vui lòng giữ cố định camera và bấm “Kiểm tra lại góc đặt”.");
+            setPhoneIssue("rt.phone.switched");
             if (throttle("cam_switch")) {
               guard.report("CAMERA_TAMPERED", "HIGH", "Thay đổi hoặc cố tình chuyển đổi ống kính camera phụ trong giờ thi", { facing: sig.facing });
             }
           } else if (sig.portrait) {
-            setPhoneIssue("Điện thoại phụ đang đặt dọc. Hãy xoay ngang điện thoại (Landscape) để thấy rõ thí sinh và màn hình laptop.");
+            setPhoneIssue("rt.phone.portrait");
             if (throttle("portrait", 25_000)) {
               guard.report("PHONE_ORIENTATION_INVALID", "MEDIUM", "Đặt điện thoại giám sát phụ sai hướng (đặt dọc thay vì nằm ngang)");
             }
@@ -268,7 +271,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
             }
           } else if (sig.type === "PHONE_MOVED" || sig.moving) {
             // the phone was picked up or carried: the layout checked in the lobby no longer holds
-            setPhoneIssue("Điện thoại phụ vừa bị di chuyển. Đặt lại đứng yên đúng góc rồi bấm “Kiểm tra lại góc đặt”.");
+            setPhoneIssue("rt.phone.moved");
             if (throttle("moved", 30_000)) {
               guard.report("PHONE_MOVED", "MEDIUM", "Điện thoại giám sát phụ bị cầm lên hoặc di chuyển trong giờ thi");
             }
@@ -288,7 +291,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     const examId = getSession()?.exam.id;
     const stream = phoneRef.current;
     if (!examId || !stream) {
-      setRestoreError("Chưa nhận được hình từ điện thoại. Hãy mở trang camera trên điện thoại trước.");
+      setRestoreError(translate("rt.phone.noFeed"));
       return;
     }
     setPhoneVerifying(true);
@@ -300,9 +303,9 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       v.srcObject = stream;
       await v.play().catch(() => {});
       await new Promise((r) => setTimeout(r, 250));
-      if (v.videoWidth === 0) throw new Error("Chưa đọc được khung hình từ điện thoại.");
+      if (v.videoWidth === 0) throw new Error(translate("rt.phone.noFrame"));
       if (v.videoHeight > v.videoWidth) {
-        setRestoreError("Điện thoại đang đặt dọc. Hãy xoay ngang điện thoại (Landscape) rồi kiểm tra lại.");
+        setRestoreError(translate("rt.phone.portraitCheck"));
         v.srcObject = null;
         return;
       }
@@ -314,7 +317,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       v.pause();
       v.srcObject = null;
       const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.75));
-      if (!blob) throw new Error("Không chụp được khung hình kiểm tra.");
+      if (!blob) throw new Error(translate("rt.phone.captureFail"));
       const res = await verifyMobileLayout(examId, blob);
       if (res.ok) {
         setPhoneIssue(null);
@@ -324,7 +327,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
         setRestoreError(res.message);
       }
     } catch (e) {
-      setRestoreError(e instanceof Error ? e.message : "Không kiểm tra được góc đặt điện thoại.");
+      setRestoreError(e instanceof Error ? e.message : translate("rt.phone.verifyFail"));
     } finally {
       setPhoneVerifying(false);
     }
@@ -463,6 +466,13 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     try {
       stopStream(getLobbyMedia().camera);
       const s = await openCamera(precheckedCameraId.current);
+      const label = s.getVideoTracks()[0]?.label ?? "";
+      if ((cfgRef.current?.block_virtual_camera ?? true) && !bypass("camera") && isVirtualCamera(label)) {
+        stopStream(s);
+        guard.report("VIRTUAL_CAMERA", "HIGH", `Bật lại camera bằng camera ảo: ${label}`, { label });
+        setRestoreError(translate("rt.camera.virtual", { name: label }));
+        return;
+      }
       const newDeviceId = s.getVideoTracks()[0]?.getSettings().deviceId ?? null;
       if (precheckedCameraId.current && newDeviceId && newDeviceId !== precheckedCameraId.current) {
         guard.report("CAMERA_TAMPERED", "HIGH", "Thay đổi thiết bị camera chính khác với camera đã kiểm tra ở đầu giờ (precheck)", {
@@ -569,21 +579,16 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     recheckNeeded && active.current
       ? ({
           kind: "recheck",
-          text: sessionStale
-            ? "Phiên làm bài đã được mở lại ở nơi khác hoặc sau khi khởi động lại máy. Hãy kiểm tra lại thiết bị (precheck) để tiếp tục; câu trả lời chưa gửi vẫn được giữ."
-            : "Mạng vừa kết nối lại sau khi gián đoạn. Theo quy chế thi, bạn bắt buộc thực hiện kiểm tra lại thiết bị (precheck) để tiếp tục làm bài.",
+          text: sessionStale ? "rt.blocker.sessionStale" : "rt.blocker.reconnected",
         } as const)
       : needCamera && camera === "lost"
-        ? ({ kind: "camera", text: "Camera đã bị tắt. Bật lại camera để tiếp tục làm bài." } as const)
+        ? ({ kind: "camera", text: "rt.blocker.camera" } as const)
         : needScreen && screen === "lost"
-          ? ({ kind: "screen", text: "Bạn đã dừng chia sẻ màn hình. Chia sẻ lại để tiếp tục làm bài." } as const)
+          ? ({ kind: "screen", text: "rt.blocker.screen" } as const)
           : needPhone && (phoneState === "lost" || phoneIssue !== null) && active.current
             ? ({
                 kind: "phone",
-                text:
-                  phoneState === "lost"
-                    ? "Camera phụ (điện thoại) đã mất kết nối. Hãy mở lại trang camera trên điện thoại (hoặc quét lại mã QR bên dưới), đặt nằm ngang đúng góc rồi xác nhận lại góc đặt."
-                    : phoneIssue!,
+                text: phoneState === "lost" ? "rt.blocker.phoneLost" : phoneIssue!,
               } as const)
             : null;
 

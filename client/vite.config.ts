@@ -3,11 +3,16 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
+import pkg from "./package.json" with { type: "json" };
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
+  // sent as X-Foxy-Client on every API request (server: foxy.client.min_version)
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  // release builds ship no source maps (docs/CLIENT_SECURITY.md)
+  build: { sourcemap: false },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

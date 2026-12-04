@@ -69,6 +69,11 @@ class Organization extends Model
             ->latestOfMany();
     }
 
+    public function credit(): HasOne
+    {
+        return $this->hasOne(OrganizationCredit::class);
+    }
+
     public function usages(): HasMany
     {
         return $this->hasMany(OrganizationUsage::class);

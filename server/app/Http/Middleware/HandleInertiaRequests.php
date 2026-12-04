@@ -73,7 +73,12 @@ class HandleInertiaRequests extends Middleware
             'orgPolicy' => fn () => $user && $tenantContext->capabilities()['academic'] ? ($tenantContext->current()->settings['monitoring_defaults'] ?? null) : null,
             // AI question generator of the ACTIVE school (the key itself never leaves the server)
             'orgAi' => fn () => $user && $tenantContext->capabilities()['academic']
-                ? array_merge(\App\Services\QuestionGenerator::settingsFor($tenantContext->current()), $tenantContext->capabilities()['orgSettings'] ? [] : ['key_hint' => null])
+                ? array_merge(
+                    \App\Services\QuestionGenerator::settingsFor($tenantContext->current()),
+                    $tenantContext->capabilities()['orgSettings'] ? [] : ['key_hint' => null],
+                    // where a request would run (own key / system AI with credits) and the AI credit balance
+                    ['run' => app(\App\Services\QuestionGenerator::class)->availability($tenantContext->current())],
+                )
                 : null,
             // sidebar badge of the platform context only
             'newLeads' => fn () => $user && $tenantContext->inPlatformContext() && \Illuminate\Support\Facades\Schema::hasTable('leads') ? \App\Models\Lead::where('status', 'NEW')->count() : null,

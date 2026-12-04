@@ -77,6 +77,7 @@ class DashboardController extends Controller
                 'plans' => Plan::all(),
                 'myOrgQuota' => $this->orgQuota($org),
                 ...($this->tenant->capabilities()['billing'] ? ['invoices' => $this->invoices()] : []),
+                ...($this->tenant->capabilities()['quota'] ? ['credits' => $this->orgCredits($org)] : []),
             ],
             'settings' => fn () => ['organization' => [
                 'id' => $org->id,
@@ -125,6 +126,24 @@ class DashboardController extends Controller
             'students_limit' => $plan->max_students_per_exam,
             'has_ai' => $plan->has_ai_proctoring,
             'has_code_replay' => $plan->has_code_replay,
+        ];
+    }
+
+    /** Balances and the ledger of the ACTIVE organization only (read-only for the school). */
+    private function orgCredits(Organization $org): array
+    {
+        $c = app(\App\Services\CreditService::class)->account($org);
+
+        return [
+            'exam_credits' => $c->exam_credits,
+            'ai_credits' => $c->ai_credits,
+            'exam_allowance' => $c->exam_allowance,
+            'ai_allowance' => $c->ai_allowance,
+            'renews_at' => $c->renews_at?->toIso8601String(),
+            'allow_system_ai' => (bool) $c->allow_system_ai,
+            'exam_cost' => \App\Support\SystemAi::examCost(),
+            'ai_cost' => \App\Support\SystemAi::aiCost(),
+            'ledger' => PlatformCreditsController::ledger($org->id, 15, 'ledger_page'),
         ];
     }
 

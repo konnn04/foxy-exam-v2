@@ -8,5 +8,8 @@
   "update.error": "Không kiểm tra được cập nhật",
   "update.close": "Đóng",
   "update.retry": "Kiểm tra lại",
-  "update.version": "Phiên bản {version}"
+  "update.version": "Phiên bản {version}",
+  "update.outdatedTitle": "Cần cập nhật FoxyExam Client",
+  "update.outdatedText": "Phiên bản ứng dụng này đã cũ, máy chủ yêu cầu bản {version} trở lên. Ứng dụng sẽ tải bản mới và khởi động lại.",
+  "update.outdatedAction": "Cập nhật ngay"
 }

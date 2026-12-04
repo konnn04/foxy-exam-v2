@@ -2,6 +2,8 @@ import { API_BASE_URL } from "./config";
 import { getAuth } from "./authStore";
 import { getSession, getSessionKey } from "./session";
 import { deviceInfo } from "./sysinfo";
+import { CLIENT_VERSION, handleClientOutdated } from "./clientVersion";
+import { getLang, translate } from "./i18n";
 
 /**
  * Client gọi FoxyExam Core API. Toàn bộ type ở dưới lấy từ dữ liệu response
@@ -48,6 +50,8 @@ async function request<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
+    "X-Foxy-Client": CLIENT_VERSION,
+    "Accept-Language": getLang(),
     ...(init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
     ...(init.headers as Record<string, string> | undefined),
   };
@@ -66,7 +70,7 @@ async function request<T>(
   try {
     res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
   } catch (err) {
-    throw new ApiError(0, "Không kết nối được máy chủ FoxyExam.", undefined);
+    throw new ApiError(0, translate("api.unreachable"), undefined);
   }
 
   let body: unknown = null;
@@ -80,9 +84,10 @@ async function request<T>(
     const b = (body ?? {}) as { message?: string; errors?: Record<string, string[]>; error_code?: string };
     // the server rotated this attempt's session (restart, other window/machine): the exam window must re-run the precheck
     if (res.status === 428 && b.error_code === "PRECHECK_REQUIRED") window.dispatchEvent(new CustomEvent(PRECHECK_EVENT));
+    if (res.status === 426 && b.error_code === "CLIENT_OUTDATED") void handleClientOutdated((body as { min_version?: string }).min_version);
     throw new ApiError(
       res.status,
-      b.message ?? `Lỗi máy chủ (HTTP ${res.status})`,
+      b.message ?? translate("api.httpError", { status: res.status }),
       b.errors,
       body as Record<string, unknown>,
     );

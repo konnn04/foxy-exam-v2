@@ -69,7 +69,27 @@ Không có vai trò "giám thị" riêng: giám thị là `TEACHER` hoặc `ORG_
 
 ### 2.3 Gói cước
 
-Bảng `plans`: số kỳ thi mỗi tháng, số thí sinh mỗi kỳ thi, dung lượng, có AI giám sát hay không, có phát lại code hay không. Trường không có gói đang hoạt động dùng gói FREE: 1 kỳ thi/tháng, 20 thí sinh, không AI. Hiện chỉ "số kỳ thi mỗi tháng" được kiểm tra khi tạo kỳ thi trên web (xem mục 12).
+Bảng `plans`: số kỳ thi mỗi tháng, số thí sinh mỗi kỳ thi, dung lượng, có AI giám sát hay không, có phát lại code hay không. Trường không có gói đang hoạt động dùng gói FREE: 1 kỳ thi/tháng, 20 thí sinh, không AI. Khi tạo kỳ thi (web và API), giới hạn "số kỳ thi mỗi tháng" đã được thay bằng **credit thi**; mặc định số credit thi mỗi chu kỳ bằng chính giới hạn đó nên gói FREE vẫn là 1 kỳ thi/chu kỳ. Xem mục 16.
+
+### 2.4 Nội dung website (CMS)
+
+Chỉ `SUPER_ADMIN` ở ngữ cảnh `ROOT` chỉnh được (đường dẫn `/admin/site*` cần `managePlans`, mỗi controller kiểm tra lại bằng trait `PlatformOnly`; ORG_ADMIN nhận 403). Trang `/admin/site` có 4 tab, mỗi tab lưu riêng bằng SaveBar:
+
+| Tab | Lưu ở đâu | Hiện ở đâu |
+|---|---|---|
+| Thông tin chung | `site_settings` (thương hiệu, phần đầu trang chủ, 4 con số, ảnh/video) | Mọi trang công khai |
+| Liên hệ & chân trang | `site_settings` (`contact.*`, `footer.*`, `legal.terms.*`) | Chân trang, form tư vấn, trợ lý AI |
+| Đội ngũ | bảng `team_members` | `/about`, mỗi `group` là một mục; nhóm có chữ "Cố vấn" dùng thẻ gọn |
+| Bài viết | bảng `posts` | `/news`, `/news/{slug}`, khối "Cập nhật mới nhất" trên trang chủ, FoxyClient |
+
+- `SiteSettings` là kho khoá → chuỗi, chỉ nhận khoá có trong `schema()`. Ô để trống = dùng chữ mặc định của frontend (`translations.ts`). Liên kết chân trang là một khoá `footer.links` (JSON `[{label_vi,label_en,url}]`, tối đa 12, url phải bắt đầu bằng `/` hoặc `http(s)://`); lưu `[]` để ẩn cột liên kết.
+- Bài viết: `type` là `news`, `release` hoặc `announcement`; `published_at` trống = nháp, ở tương lai = hẹn giờ. Chỉ bài đã tới giờ đăng mới công khai (trang, API, sitemap, trợ lý AI). `slug` duy nhất, để trống thì sinh từ tiêu đề tiếng Việt. Bài `release` bắt buộc có `version` (bỏ chữ `v` ở đầu). Nội dung là Markdown hai thứ tiếng; tiếng Anh trống thì dùng tiếng Việt. Tạo, sửa, đăng, gỡ, xoá đều ghi `audit_logs` (`site.post.*`, `site.team.*`).
+- API công khai (60 lần/phút, không cần đăng nhập), dùng cho mục "Có gì mới" của FoxyClient:
+  - `GET /api/v1/public/posts?type=release&limit=5&locale=vi|en` → `{data: [{title, slug, type, excerpt, version, cover_image, pinned, published_at, url}]}`, mới nhất trước, `limit` tối đa 50.
+  - `GET /api/v1/public/posts/{slug}` → `{data: {..., body}}` (Markdown).
+  - `GET /api/v1/public/whats-new?version=0.1.2` → `{data, matched}`: bài phát hành đúng phiên bản (`matched: true`), nếu không có thì bài phát hành mới nhất (`matched: false`), chưa có bài nào thì `data: null`.
+- `GET /api/v1/public/facts` có thêm `news` (3 bài mới nhất); trợ lý AI trang chủ có hàm `get_news` đọc cùng nguồn.
+- Đội ngũ ban đầu (5 sinh viên, 2 giảng viên cố vấn) được chèn ngay trong migration tạo bảng `team_members`, nên trang `/about` giữ nguyên sau khi triển khai.
 
 ---
 
@@ -139,9 +159,9 @@ Bảng `plans`: số kỳ thi mỗi tháng, số thí sinh mỗi kỳ thi, dung 
 | Màn hình | Hơn 1 màn hình (kể cả nhân bản, màn hình ảo), hoặc có capture card / video-in |
 | Môi trường máy | Máy ảo (khi kỳ thi chặn), đang bị điều khiển từ xa, hệ điều hành không được phép |
 | Ứng dụng cấm | Đang chạy app trong danh sách cấm mặc định |
-| Camera | Không mở được; webview không có WebRTC; là camera ảo (khi kỳ thi chặn) |
+| Camera | Không mở được; webview không có WebRTC; camera **đang dùng** là camera ảo (khi kỳ thi chặn). Camera ảo khác có trên máy không chặn: danh sách chọn ghi "(camera ảo)", không cho chọn và không bao giờ tự chọn khi có camera thật |
 | Khuôn mặt | Không thấy đúng một khuôn mặt nhìn thẳng |
-| Người thật (liveness) | Không qua thử thách chớp mắt + quay đầu (khi bật xác thực danh tính) |
+| Người thật (liveness) | Tự chạy khi camera mở và thấy đúng một khuôn mặt (chạy lại khi đổi camera); không có nút bỏ qua, trượt thì bấm "Thử lại". Khi bật xác thực danh tính, nút Bắt đầu khoá tới khi đạt và máy chủ cũng từ chối precheck thiếu `liveness: ok` |
 | Khuôn mặt đăng ký | Chưa có ảnh tham chiếu (khi bật xác thực danh tính) |
 | Camera phụ | Chưa kết nối điện thoại hoặc sai góc đặt (khi bắt buộc) |
 | Micro, chia sẻ màn hình | Khi kỳ thi bắt buộc |
@@ -222,7 +242,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Không nhìn màn hình | Không thấy mặt hoặc đang nhìn đi chỗ khác quá 1,5 s | Bài bị làm mờ, không phải vi phạm |
 | Tắt camera giữa giờ | Track camera dừng | Che bài + `CAMERA_LOST` |
 | Đổi sang camera khác | `deviceId` khác camera đã kiểm tra ở precheck | `CAMERA_TAMPERED` |
-| Dùng camera ảo (OBS Virtual Camera, ManyCam, DroidCam, NVIDIA Broadcast, v4l2loopback…) | Tên camera khớp danh sách khoảng 30 phần mềm camera ảo | Chặn ở phòng chờ và precheck (`block_virtual_camera`) |
+| Dùng camera ảo (OBS Virtual Camera, ManyCam, DroidCam, NVIDIA Broadcast, v4l2loopback…) | Tên **camera đang dùng** khớp danh sách khoảng 30 phần mềm camera ảo. Camera ảo chỉ cài trên máy được lưu ở `exam_prechecks.env.virtual_cameras` cho giám thị, không chặn | Chặn ở phòng chờ và precheck (`block_virtual_camera`); giữa giờ bật lại camera mà ra camera ảo → `VIRTUAL_CAMERA`, vẫn che bài |
 | Dừng chia sẻ màn hình | Track màn hình dừng | Che bài + `SCREEN_SHARE_STOPPED` |
 | Nói chuyện | YAMNet (MediaPipe Audio) trên máy: điểm "giọng nói" ≥ 0,5 ở 3/5 cửa sổ ~1 s; âm thanh không rời máy | `SPEECH_DETECTED` (khi bật micro) |
 | Người khác thi hộ | Agent AI so khuôn mặt với ảnh đăng ký: lệch ở 3/5 khung hình (cosine < 0,35) | `FACE_MISMATCH` (cần bật xác thực danh tính) |
@@ -380,7 +400,8 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC.
   - App thi và giám thị dùng JWT ngắn hạn (`RT_JWT_SECRET`). Token của thí sinh chỉ gửi được dữ liệu cho đúng lượt thi của mình.
 - **Proxy tin cậy:** chỉ dải IP nội bộ được đặt `X-Forwarded-For`, nên client không giả IP được.
 - **Token lưu dạng băm:** precheck, khoá phiên, link camera điện thoại, link đăng ký khuôn mặt.
-- **Cập nhật app:** ký minisign. Khoá bí mật `foxyexam-updater.key` không được commit.
+- **Cập nhật app:** ký minisign. Khoá bí mật `foxyexam-updater.key` không được commit. Quy trình phát hành: `docs/CLIENT_RELEASE.md`.
+- **Phiên bản client tối thiểu:** `FOXY_MIN_CLIENT_VERSION`, client cũ nhận 426 và được đưa sang cửa sổ cập nhật. Giới hạn chống sửa app: `docs/CLIENT_SECURITY.md`.
 
 ---
 
@@ -591,6 +612,7 @@ Có: tài liệu được gửi tới Gemini hoặc DeepSeek bằng khoá API c�
 | [`CLIENT_EXAM_FLOW.md`](CLIENT_EXAM_FLOW.md) | Luồng app thi chi tiết, precheck, camera phụ |
 | [`REALTIME.md`](REALTIME.md) | Giao thức realtime (một số mục cũ hơn code: danh sách lệnh và loại vi phạm, xem mục 7 ở trên) |
 | [`VIOLATIONS.md`](VIOLATIONS.md) | Danh mục vi phạm |
+| [`I18N.md`](I18N.md) | Ngôn ngữ giao diện, thông báo và thông điệp API (vi/en) |
 | [`PROCTORING_TOOLS.md`](PROCTORING_TOOLS.md) | Chat, clip, CSV, sinh trắc học |
 | [`ACCOUNTS.md`](ACCOUNTS.md) | Tài khoản seed |
 | [`LINUX_TEST.md`](LINUX_TEST.md) | Chạy thử trên Linux, kịch bản kiểm tra |
@@ -615,3 +637,60 @@ Có: tài liệu được gửi tới Gemini hoặc DeepSeek bằng khoá API c�
 - **Tốc độ và giới hạn:** trả lời streaming (SSE `POST /chat`), `max_tokens` 450, tối đa 3 vòng gọi hàm, gửi 10 lượt hội thoại gần nhất;
   15 câu/phút mỗi IP và `CHAT_DAILY_LIMIT` câu/ngày cho cả site. Lỗi của DeepSeek không hiện cho khách.
 - **Rào chắn:** chỉ trả lời theo FAQ + kết quả hàm, từ chối hướng dẫn lách giám sát, không bao giờ nạp tài liệu nội bộ này.
+
+---
+
+## 16. Tín dụng (credit) và AI hệ thống
+
+### 16.1 Hai loại credit
+
+Mỗi đơn vị có hai số dư trong `organization_credits`: **credit thi** (`exam_credits`) và **credit AI** (`ai_credits`).
+Mọi thay đổi đi qua `App\Services\CreditService`: khoá dòng số dư (`lockForUpdate`), ghi một dòng sổ `credit_transactions` kèm `balance_after`, không bao giờ để số dư âm (thiếu thì ném `InsufficientCredits`, không ghi gì).
+Lý do (`reason`) trong sổ: `grant` (cấp lần đầu), `renewal` (cấp lại theo chu kỳ), `topup` (nền tảng nạp thêm), `usage` (sử dụng), `refund` (hoàn lại), `adjust` (điều chỉnh, có thể âm).
+Gia hạn và hoàn tiền có `idempotency_key` duy nhất nên không thể ghi hai lần.
+
+| Thao tác | Trừ | Ghi chú |
+|---|---|---|
+| Tạo kỳ thi (`POST /admin/exams`, `POST /api/v1/admin/exams`) | `credits.exam_cost` credit thi (mặc định 1) | Trừ trong cùng transaction với việc tạo kỳ thi; hết credit → lỗi "Đơn vị đã hết credit thi…" và không tạo gì. Xoá kỳ thi không hoàn credit |
+| Tạo câu hỏi bằng **AI hệ thống** (trong bộ đề, hoặc "Tạo bộ đề từ file") | `credits.ai_cost` credit AI (mặc định 1) cho mỗi lần chạy AI | Trừ **trước** khi gọi nhà cung cấp, **hoàn lại** nếu gọi lỗi, JSON hỏng hoặc không có câu nào dùng được. Lưu bộ đề sau đó không trừ thêm |
+| Tạo câu hỏi bằng **khoá API riêng của trường** | 0 | Chi phí tính trên tài khoản nhà cung cấp của trường |
+
+Giá (`credits.exam_cost`, `credits.ai_cost`) nằm trong `system_settings`, sửa ở **AI hệ thống** (`/admin/platform/ai`). Đặt 0 để miễn phí.
+
+### 16.2 Hạn mức theo gói và chu kỳ
+
+- `plans.exam_credits_per_cycle`, `plans.ai_credits_per_cycle` (sửa ở trang Gói dịch vụ). Để trống: credit thi = `max_exams_per_month`, credit AI = 30 (gói FREE: 5). Seed: PRO 100, ENTERPRISE 1000 credit AI.
+- **Chu kỳ** = một tháng tính từ `starts_at` của gói đang hoạt động (đơn vị không có gói: từ ngày tạo đơn vị, theo FREE). Áp dụng cho cả gói trả theo năm: hạn mức là theo tháng như "kỳ thi/tháng". Khoá chu kỳ `s{subscription_id}:{số tháng}` hoặc `free:{n}`.
+- **Gia hạn = đặt lại (reset), không cộng dồn.** Sang chu kỳ mới số dư bằng đúng hạn mức của gói; phần chưa dùng và phần nạp thêm của chu kỳ trước hết hạn. Lý do: dễ đoán, khớp với giới hạn tháng cũ, không tích luỹ vô hạn. Nạp thêm vì thế nên làm gần đầu chu kỳ, hoặc nâng hạn mức của gói.
+- Gói hết hạn → không còn gói hoạt động → chu kỳ tiếp theo theo FREE.
+- Lần đầu một đơn vị được "nhìn thấy" (mở trang, tạo kỳ thi…), dòng số dư được tạo và cấp hạn mức (`grant`). Mỗi thao tác trừ credit cũng tự gia hạn nếu đã sang chu kỳ mới, nên không phụ thuộc hoàn toàn vào lịch chạy.
+- Đổi gói ở trang Tổ chức (sửa gói của subscription hiện có) chỉ có hiệu lực credit từ chu kỳ sau. Đổi gói / gia hạn ở **Tài khoản & tín dụng** tạo subscription mới từ hôm nay (huỷ cái cũ) nên cấp lại credit ngay.
+
+### 16.3 Lệnh hằng ngày `credits:daily`
+
+Chạy 01:00 mỗi ngày (`routes/console.php`). Chạy bao nhiêu lần trong ngày cũng được, mọi tác động đều có khoá:
+- Gia hạn các đơn vị đã sang chu kỳ mới (khoá: chu kỳ).
+- Cảnh báo cán bộ của đơn vị (`Notify::staff`) khi số dư **dưới 20%** hạn mức chu kỳ và khi **về 0**. Mỗi mức chỉ báo một lần; số dư tăng lại (nạp, gia hạn) thì cảnh báo được "nạp lại". Việc trừ credit cũng kiểm tra ngay, không đợi tới đêm.
+- Nhắc **3 ngày và 1 ngày** trước khi gói hết hạn (khoá: subscription + số ngày).
+- Báo cho mọi `SUPER_ADMIN` một thông báo tổng hợp các đơn vị vừa hết credit (mỗi đơn vị/loại một lần mỗi chu kỳ).
+
+### 16.4 AI hệ thống
+
+- Root admin cấu hình ở `/admin/platform/ai`: Gemini hoặc DeepSeek, mô hình, khoá API (mã hoá bằng `Crypt`, lưu `system_settings.ai.system`, không bao giờ gửi về trình duyệt, chỉ hiện 4 ký tự cuối), bật/tắt, nút kiểm tra kết nối (miễn phí, không trừ credit).
+- Thứ tự chọn khoá (`QuestionGenerator::resolve`): (1) trường bật Trợ lý AI và có khoá → dùng khoá của trường, **không trừ credit**; (2) AI hệ thống đang bật và đơn vị được phép (`organization_credits.allow_system_ai`, mặc định bật) → dùng khoá hệ thống, **trừ credit AI**; (3) còn lại → lỗi giải thích cần cấu hình gì.
+- Nút "Kiểm tra kết nối" trong Cài đặt tổ chức chỉ thử khoá của trường, không bao giờ rơi sang AI hệ thống.
+- Prop dùng chung `orgAi.run` cho giao diện biết sẽ chạy bằng gì và còn bao nhiêu credit AI (badge ở Kho đề và trong hộp thoại AI).
+
+### 16.5 Tạo bộ đề từ file (AI)
+
+Ở Kho đề (`/admin/problem-banks`) → **Tạo bộ đề từ file (AI)**: tải Word/PDF/ảnh hoặc dán nội dung (đọc chữ trong trình duyệt bằng `lib/documents.ts`; PDF scan và ảnh gửi nguyên tệp cho Gemini).
+- Hai chế độ của `QuestionGenerator::systemPrompt`: `extract` (chép đúng các câu **đã có** trong đề, giữ nguyên lời, giữ đáp án của đề nếu chọn "giữ đáp án", câu không có đáp án thì AI tự giải; lấy tất cả hoặc N câu đầu, tối đa 100) và `generate` (soạn câu mới như cũ).
+  `with_meta` yêu cầu thêm `set: {name, code, subject}`; máy chủ đổi mã gợi ý thành mã chưa dùng trong đơn vị.
+- Người dùng duyệt nháp, sửa tên/mã/môn học, rồi `POST /admin/question-sets/from-file/save` tạo QuestionSet (CLASSICAL, DRAFT) và mọi câu qua `ClassicalQuestionWriter` trong **một transaction** (một câu sai → không tạo gì), ghi `bank.ai_import_save` vào lịch sử thao tác, chuyển tới bộ đề mới.
+- Chế độ "Tự dán vào chatbot" vẫn có (prompt + dán JSON), không tốn credit.
+
+### 16.6 Giao diện và quyền
+
+- **Root admin** (ngữ cảnh nền tảng): `/admin/platform/credits` "Tài khoản & tín dụng": danh sách đơn vị (tìm kiếm, lọc gói / số dư thấp / đã hết, phân trang trên máy chủ) với gói, hạn dùng, số dư, lần nạp gần nhất; mỗi đơn vị: nạp / điều chỉnh (bắt buộc ghi chú, ghi `credits.topup` / `credits.adjust` vào lịch sử thao tác), đổi gói / gia hạn, bật/tắt AI hệ thống, sổ giao dịch phân trang. Hạn mức credit theo gói sửa ở Gói dịch vụ.
+- **Quản trị đơn vị**: `/admin/saas-plans` hiện số dư và sổ giao dịch **của chính đơn vị** (chỉ đọc). Giảng viên thấy badge số credit AI ở Kho đề và hộp thoại AI.
+- Mọi đường dẫn `/admin/platform/*` cần quyền `managePlans` (chỉ ngữ cảnh nền tảng); Super Admin đang "đứng trong" một trường cũng bị chặn (403) như quản trị trường.

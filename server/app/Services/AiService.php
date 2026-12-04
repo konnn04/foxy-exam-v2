@@ -191,7 +191,7 @@ class AiService
                 'required' => false,
                 'available' => true,
                 'status' => 'DISABLED',
-                'message' => 'Giám sát AI đang tắt trên máy chủ này.',
+                'message' => __('api.ai.disabled'),
             ];
         }
 
@@ -205,7 +205,7 @@ class AiService
                 'required' => false,
                 'available' => true,
                 'status' => 'NOT_REQUIRED',
-                'message' => 'Kỳ thi không yêu cầu dịch vụ AI.',
+                'message' => __('api.ai.not_required'),
             ];
         }
 
@@ -218,7 +218,7 @@ class AiService
                 'required' => true,
                 'available' => true,
                 'status' => $status,
-                'message' => 'Các dịch vụ AI giám sát hoạt động bình thường.',
+                'message' => __('api.ai.online'),
             ];
         }
 
@@ -226,7 +226,7 @@ class AiService
             'required' => true,
             'available' => false,
             'status' => $status,
-            'message' => 'Dịch vụ AI giám sát (xác thực khuôn mặt / vật cấm) hiện không khả dụng. Kỳ thi yêu cầu giám sát AI nên thí sinh không thể bắt đầu làm bài lúc này. Vui lòng liên hệ giám thị phòng thi.',
+            'message' => __('api.ai.offline'),
         ];
     }
 }

@@ -31,11 +31,11 @@ class ViolationClipController extends Controller
         ]);
         $attempt = AttemptResolver::for($request);
         if (!$attempt) {
-            return response()->json(['success' => false, 'message' => 'Phiên làm bài không tồn tại.'], 404);
+            return response()->json(['success' => false, 'message' => __('api.common.attempt_missing')], 404);
         }
         $clips = array_filter(['camera' => $data['clips']['camera'] ?? null, 'screen' => $data['clips']['screen'] ?? null]);
         if (!$clips) {
-            return response()->json(['success' => false, 'message' => 'Không có clip nào.'], 422);
+            return response()->json(['success' => false, 'message' => __('api.clip.none')], 422);
         }
 
         $at = \Carbon\Carbon::createFromTimestampMs($data['at_ms']);
@@ -43,7 +43,7 @@ class ViolationClipController extends Controller
             ->whereBetween('timestamp', [$at->copy()->subMilliseconds(self::WINDOW_MS), $at->copy()->addMilliseconds(self::WINDOW_MS)])
             ->get()->sortBy(fn ($v) => abs($v->timestamp->getTimestampMs() - $data['at_ms']))->first();
         if (!$violation) {
-            return response()->json(['success' => false, 'message' => 'Chưa thấy vi phạm tương ứng.', 'retry' => true], 404);
+            return response()->json(['success' => false, 'message' => __('api.clip.violation_not_found'), 'retry' => true], 404);
         }
 
         $details = (array) $violation->details;

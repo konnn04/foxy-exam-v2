@@ -19,6 +19,32 @@ interface PublicLayoutProps {
   children: React.ReactNode;
 }
 
+interface FooterLink {
+  label: string;
+  url: string;
+}
+
+/** footer.links setting (JSON list, see SiteSettings) for the current language; the built-in list when unset or broken. */
+function parseFooterLinks(raw: string, lang: 'vi' | 'en', fallback: FooterLink[]): FooterLink[] {
+  if (!raw) return fallback;
+  try {
+    const rows = JSON.parse(raw);
+    if (!Array.isArray(rows)) return fallback;
+    return rows
+      .map((r) => ({ label: String((lang === 'en' && r?.label_en) || r?.label_vi || ''), url: String(r?.url ?? '') }))
+      .filter((l) => l.label && /^(https?:\/\/|\/(?!\/))/i.test(l.url));
+  } catch {
+    return fallback;
+  }
+}
+
+/** Internal paths go through Inertia, anything else opens as a normal link. */
+function FooterAnchor({ link, className, children }: { link: FooterLink | string; className?: string; children: React.ReactNode }) {
+  const url = typeof link === 'string' ? link : link.url;
+  if (url.startsWith('/')) return <Link href={url} className={className}>{children}</Link>;
+  return <a href={url} target="_blank" rel="noreferrer" className={className}>{children}</a>;
+}
+
 function PublicLayoutContent({ children }: PublicLayoutProps) {
   const { url } = usePage();
   const { lang, setLang, t } = useLanguage();
@@ -33,8 +59,18 @@ function PublicLayoutContent({ children }: PublicLayoutProps) {
     { label: t.nav.home, href: '/' },
     { label: t.nav.features, href: '/features' },
     { label: t.nav.pricing, href: '/pricing' },
+    { label: t.nav.news, href: '/news' },
     { label: t.nav.about, href: '/about' },
   ];
+  const footerLinks = parseFooterLinks(site.get('footer.links'), lang, [
+    { label: t.nav.home, url: '/' },
+    { label: t.nav.features, url: '/features' },
+    { label: t.nav.pricing, url: '/pricing' },
+    { label: t.nav.news, url: '/news' },
+    { label: t.nav.downloadApp, url: '/download' },
+    { label: t.nav.about, url: '/about' },
+  ]);
+  const portalUrl = site.get('footer.portal_url', '/login');
 
   const isActive = (href: string) => {
     if (href === '/') return url === '/';
@@ -236,31 +272,33 @@ function PublicLayoutContent({ children }: PublicLayoutProps) {
               </div>
             </div>
 
-            <div className="space-y-2 text-xs sm:text-sm">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                {t.footer.navTitle}
+            {footerLinks.length > 0 ? (
+              <div className="space-y-2 text-xs sm:text-sm">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
+                  {site.text('footer.nav_title', t.footer.navTitle)}
+                </div>
+                {footerLinks.map((l, i) => (
+                  <div key={i}><FooterAnchor link={l} className="hover:text-white transition-colors">{l.label}</FooterAnchor></div>
+                ))}
               </div>
-              <div><Link href="/" className="hover:text-white transition-colors">{t.nav.home}</Link></div>
-              <div><Link href="/features" className="hover:text-white transition-colors">{t.nav.features}</Link></div>
-              <div><Link href="/pricing" className="hover:text-white transition-colors">{t.nav.pricing}</Link></div>
-              <div><Link href="/download" className="hover:text-white transition-colors">{t.nav.downloadApp}</Link></div>
-              <div><Link href="/about" className="hover:text-white transition-colors">{t.nav.about}</Link></div>
-            </div>
+            ) : (
+              <div />
+            )}
 
             <div className="space-y-2 text-xs sm:text-sm">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                {t.footer.contactTitle}
+                {site.text('footer.contact_title', t.footer.contactTitle)}
               </div>
-              {email && <div>Email: <a href={`mailto:${email}`} className="hover:text-white text-slate-300">{email}</a></div>}
-              {phone && <div>Hotline: <span className="text-slate-300 font-semibold">{phone}</span> ({site.text('contact.phone_role', t.footer.leaderRole)})</div>}
-              <div>{lang === 'vi' ? 'Địa chỉ' : 'Address'}: <span className="text-slate-300">{site.text('contact.address', t.footer.address)}</span></div>
+              {email && <div>{site.text('footer.email_label', 'Email')}: <a href={`mailto:${email}`} className="hover:text-white text-slate-300">{email}</a></div>}
+              {phone && <div>{site.text('footer.hotline_label', 'Hotline')}: <span className="text-slate-300 font-semibold">{phone}</span> ({site.text('contact.phone_role', t.footer.leaderRole)})</div>}
+              <div>{site.text('footer.address_label', lang === 'vi' ? 'Địa chỉ' : 'Address')}: <span className="text-slate-300">{site.text('contact.address', t.footer.address)}</span></div>
               <div className="pt-2">
-                <Link href="/login" className="text-blue-400 hover:text-blue-300 font-bold inline-block">
+                <FooterAnchor link={portalUrl} className="text-blue-400 hover:text-blue-300 font-bold inline-block">
                   <span className="inline-flex items-center gap-1.5">
-                    {t.footer.accessPortal}
+                    {site.text('footer.portal_label', t.footer.accessPortal)}
                     <ArrowRight className="size-3.5" />
                   </span>
-                </Link>
+                </FooterAnchor>
               </div>
             </div>
           </div>

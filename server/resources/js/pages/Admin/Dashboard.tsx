@@ -4,7 +4,7 @@ import { DashboardOverview, type OverviewData } from '@/components/foxy/dashboar
 import { OrganizationsTab, UsersTab, CoursesTab, ExamsTab, QuestionSetsTab, SaasPlansTab, SettingsTab, type QuestionSetRow } from '@/components/admin/tabs';
 import type { ListMeta } from '@/components/admin/tabs/organizations-tab';
 import { useTenant } from '@/hooks/use-tenant';
-import type { UserItem, OrganizationItem, CourseItem, ExamItem, PlanItem, InvoiceItem } from '@/types/admin';
+import type { UserItem, OrganizationItem, CourseItem, ExamItem, PlanItem, InvoiceItem, OrgCredits } from '@/types/admin';
 import type { NavTab } from '@/types/navigation';
 
 interface Props {
@@ -30,6 +30,7 @@ interface Props {
   setCounts?: { CLASSICAL: number; PROGRAMMING: number };
   questionSets?: QuestionSetRow[];
   invoices?: InvoiceItem[];
+  credits?: OrgCredits;
   overview?: OverviewData | null;
 }
 
@@ -64,6 +65,7 @@ export default function AdminDashboard({
   setCounts,
   questionSets = [],
   invoices = [],
+  credits,
   overview,
   isSuperAdmin,
 }: Props) {
@@ -96,7 +98,7 @@ export default function AdminDashboard({
 
 
       {section === 'saas-plans' && (
-        <SaasPlansTab plans={plans} canManage={can.managePlans} myOrgQuota={myOrgQuota} currentOrgPlan={current.plan} invoices={invoices} isSuperAdmin={isSuperAdmin} />
+        <SaasPlansTab plans={plans} canManage={can.managePlans} myOrgQuota={myOrgQuota} currentOrgPlan={current.plan} invoices={invoices} isSuperAdmin={isSuperAdmin} credits={credits} />
       )}
 
       {section === 'settings' && can.orgSettings && <SettingsTab organization={organization ?? current} />}

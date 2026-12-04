@@ -42,7 +42,7 @@ class ClientReleaseService
             $response = Http::withHeaders([
                 'User-Agent' => 'ExamGuard-WebPortal',
                 'Accept' => 'application/vnd.github.v3+json',
-            ])->timeout(4)->get('https://api.github.com/repos/' . self::GITHUB_REPO . '/releases');
+            ])->timeout(4)->get('https://api.github.com/repos/' . self::GITHUB_REPO . '/releases', ['per_page' => 50]);
 
             if (!$response->successful()) {
                 return null;
@@ -53,18 +53,9 @@ class ClientReleaseService
                 return null;
             }
 
-            // Find latest client release (tag starts with client-)
-            $clientRelease = null;
-            foreach ($releases as $rel) {
-                if (isset($rel['tag_name']) && str_starts_with($rel['tag_name'], 'client-')) {
-                    $clientRelease = $rel;
-                    break;
-                }
-            }
-
-            // If none starts with client-, take the first release
+            $clientRelease = self::pickLatest($releases);
             if (!$clientRelease) {
-                $clientRelease = $releases[0];
+                return null;
             }
 
             $assets = $clientRelease['assets'] ?? [];
@@ -80,8 +71,8 @@ class ClientReleaseService
                 }
             }
 
-            $tag = $clientRelease['tag_name'] ?? 'client-v0.1.0';
-            $version = str_replace('client-', '', $tag);
+            $tag = $clientRelease['tag_name'];
+            $version = 'v' . self::versionFromTag($tag);
 
             // Extract SHA-256 from asset digest or release body
             $body = $clientRelease['body'] ?? '';
@@ -105,6 +96,34 @@ class ClientReleaseService
             Log::warning('ClientReleaseService fetch failed: ' . $e->getMessage());
             return null;
         }
+    }
+
+    /**
+     * Newest published client release by semver: `client-vX.Y.Z` (current) and `client-vX.Y.Z-<sha>` (old rebuilds of X.Y.Z).
+     */
+    public static function pickLatest(array $releases): ?array
+    {
+        $best = null;
+        foreach ($releases as $rel) {
+            if (!is_array($rel) || !empty($rel['draft']) || !empty($rel['prerelease'])) {
+                continue;
+            }
+            $version = self::versionFromTag((string) ($rel['tag_name'] ?? ''));
+            if ($version === null) {
+                continue;
+            }
+            $cmp = $best ? version_compare($version, $best['v']) : 1;
+            if ($cmp > 0 || ($cmp === 0 && (string) ($rel['published_at'] ?? '') > (string) ($best['rel']['published_at'] ?? ''))) {
+                $best = ['v' => $version, 'rel' => $rel];
+            }
+        }
+
+        return $best['rel'] ?? null;
+    }
+
+    public static function versionFromTag(string $tag): ?string
+    {
+        return preg_match('/^client-v(\d+\.\d+\.\d+)(?:-[0-9a-f]{7,40})?$/', $tag, $m) ? $m[1] : null;
     }
 
     private static function extractSha256(string $body, string $ext): ?string

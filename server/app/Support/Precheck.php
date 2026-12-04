@@ -45,41 +45,59 @@ final class Precheck
         return false;
     }
 
-    /** @return string[] what blocks this candidate from starting, in plain Vietnamese (empty = passed) */
-    public static function evaluate(Exam $exam, array $checks, array $env): array
+    /** @return string[] what blocks this candidate from starting, in $locale (default: the request's); empty = passed */
+    public static function evaluate(Exam $exam, array $checks, array $env, ?string $locale = null): array
     {
         $cfg = MonitoringConfig::normalize(array_merge(['ai_face_check' => true], (array) $exam->monitoring_config));
         $reasons = [];
         $dev = config('foxy.precheck.allow_dev') && !empty($env['dev']);
+        $t = fn (string $key, array $params = []) => __('api.' . $key, $params, $locale);
 
         if (empty($env['os_family'])) {
-            return ['FoxyClient trên máy này đã cũ, chưa gửi được thông tin kiểm tra. Hãy cập nhật FoxyClient rồi thử lại.'];
+            return [$t('precheck.client_outdated')];
         }
 
         $allowed = (array) ($cfg['allowed_os'] ?? []);
         if ($allowed && !in_array($env['os_family'], $allowed, true)) {
             $names = ['windows' => 'Windows', 'macos' => 'macOS', 'linux' => 'Linux'];
-            $reasons[] = 'Kỳ thi chỉ cho phép thi trên ' . implode(', ', array_map(fn ($o) => $names[$o] ?? $o, $allowed)) . '.';
+            $reasons[] = $t('precheck.os', ['list' => implode(', ', array_map(fn ($o) => $names[$o] ?? $o, $allowed))]);
         }
         if (!empty($cfg['block_vm']) && !empty($env['vm']['detected']) && !$dev) {
-            $reasons[] = 'Máy đang chạy trong máy ảo' . (!empty($env['vm']['vendor']) ? ' (' . Str::limit((string) $env['vm']['vendor'], 40) . ')' : '') . '. Hãy thi trên máy thật.';
+            $reasons[] = !empty($env['vm']['vendor']) ? $t('precheck.vm_vendor', ['vendor' => Str::limit((string) $env['vm']['vendor'], 40)]) : $t('precheck.vm');
         }
         if (!empty($env['remote_session'])) {
-            $reasons[] = 'Máy đang được điều khiển từ xa (Remote Desktop). Hãy ngồi trực tiếp tại máy để thi.';
+            $reasons[] = $t('precheck.remote');
         }
-        if (!empty($cfg['block_virtual_camera']) && !$dev) {
-            $virtual = array_values(array_filter(array_merge((array) ($env['virtual_cameras'] ?? []), [$env['camera_label'] ?? null]), fn ($c) => self::isVirtualCamera(is_string($c) ? $c : null)));
-            if ($virtual) {
-                $reasons[] = 'Phát hiện camera ảo: ' . Str::limit(implode(', ', array_unique($virtual)), 120) . '. Gỡ hoặc tắt phần mềm camera ảo rồi kiểm tra lại.';
-            }
+        // only the camera in use matters; other virtual cameras on the machine are kept in env for the proctor
+        $label = is_string($env['camera_label'] ?? null) ? $env['camera_label'] : null;
+        if (!empty($cfg['block_virtual_camera']) && !$dev && self::isVirtualCamera($label)) {
+            $reasons[] = $t('precheck.virtual_camera', ['name' => Str::limit($label, 120)]);
         }
         if (!$dev && !empty($env['capture_devices'])) {
-            $reasons[] = 'Có thiết bị capture / video-in: ' . Str::limit(implode(', ', (array) $env['capture_devices']), 120) . '.';
+            $reasons[] = $t('precheck.capture', ['names' => Str::limit(implode(', ', (array) $env['capture_devices']), 120)]);
         }
         if (!$dev && (int) ($env['displays'] ?? 1) > 1) {
-            $reasons[] = 'Đang dùng ' . (int) $env['displays'] . ' màn hình. Chỉ được dùng một màn hình.';
+            $reasons[] = $t('precheck.displays', ['n' => (int) $env['displays']]);
         }
 
+        $missing = [];
+        foreach (self::requiredChecks($cfg) as $id) {
+            $level = $checks[$id] ?? null;
+            $ok = $level === 'ok' || ($level === 'warn' && ($id === 'network' || $dev));
+            if (!$ok) {
+                $missing[] = $t('precheck.check.' . $id);
+            }
+        }
+        if ($missing) {
+            $reasons[] = $t('precheck.missing', ['list' => implode(', ', $missing)]);
+        }
+
+        return $reasons;
+    }
+
+    /** Lobby checks that must be "ok" under this (normalized) monitoring config. */
+    public static function requiredChecks(array $cfg): array
+    {
         $required = ['network', 'exam', 'display', 'apps'];
         if (!empty($cfg['ai_face_check'])) {
             array_push($required, 'camera', 'face');
@@ -96,30 +114,17 @@ final class Precheck
         if (!empty($cfg['require_screen'])) {
             $required[] = 'screen';
         }
-        $names = [
-            'network' => 'kết nối máy chủ', 'exam' => 'kỳ thi', 'display' => 'màn hình', 'apps' => 'ứng dụng bị cấm', 'camera' => 'camera',
-            'face' => 'nhận diện khuôn mặt', 'liveness' => 'kiểm tra người thật', 'enroll' => 'khuôn mặt đăng ký', 'phone' => 'camera phụ',
-            'mic' => 'micro', 'screen' => 'chia sẻ màn hình',
-        ];
-        $missing = [];
-        foreach ($required as $id) {
-            $level = $checks[$id] ?? null;
-            $ok = $level === 'ok' || ($level === 'warn' && ($id === 'network' || $dev));
-            if (!$ok) {
-                $missing[] = $names[$id];
-            }
-        }
-        if ($missing) {
-            $reasons[] = 'Chưa đạt: ' . implode(', ', $missing) . '.';
-        }
 
-        return $reasons;
+        return $required;
     }
 
-    /** Records the check; a passed one gets a token. Returns [row, token|null]. */
+    /**
+     * Records the check; a passed one gets a token. Returns [row, token|null, reasons in the request's language].
+     * The stored reasons are in Vietnamese, for the proctor.
+     */
     public static function record(Request $request, User $user, Exam $exam, array $checks, array $env, array $device): array
     {
-        $reasons = self::evaluate($exam, $checks, $env);
+        $reasons = self::evaluate($exam, $checks, $env, 'vi');
         $token = $reasons ? null : Str::random(48);
         $row = ExamPrecheck::create([
             'user_id' => $user->id,
@@ -136,7 +141,7 @@ final class Precheck
             'expires_at' => $token ? now()->addMinutes(max(1, (int) config('foxy.precheck.ttl'))) : null,
         ]);
 
-        return [$row, $token];
+        return [$row, $token, $reasons && app()->getLocale() !== 'vi' ? self::evaluate($exam, $checks, $env) : $reasons];
     }
 
     /** The passed, unused, unexpired precheck behind $token for this candidate, exam and machine. */
@@ -197,7 +202,7 @@ final class Precheck
                 return response()->json([
                     'success' => false,
                     'error_code' => 'PRECHECK_REQUIRED',
-                    'message' => 'Phiên làm bài này đã được mở lại (máy khởi động lại, mở cửa sổ khác hoặc máy khác). Hãy kiểm tra thiết bị (precheck) để tiếp tục.',
+                    'message' => __('api.exam.session_stale'),
                 ], 428);
             }
         }

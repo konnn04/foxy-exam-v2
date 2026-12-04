@@ -38,6 +38,7 @@ class PrecheckTest extends TestCase
             'monitoring_config' => ['ai_face_check' => false, 'allowed_os' => ['windows', 'linux']],
         ]);
         Sanctum::actingAs($this->student);
+        $this->withHeader('Accept-Language', 'vi'); // the test client sends en-us by default
     }
 
     private function precheck(array $env = [], array $checks = [], array $device = self::DEVICE)
@@ -116,6 +117,34 @@ class PrecheckTest extends TestCase
         $take('10.1.1.1')->assertOk();
         $take('10.2.2.2')->assertOk();
         $this->assertSame(2, Violation::where('exam_attempt_id', $attempt->id)->where('violation_type', 'IP_CHANGED')->count());
+    }
+
+    public function test_only_the_camera_in_use_counts_as_a_virtual_camera(): void
+    {
+        // OBS installed next to a real webcam: allowed, the list is kept for the proctor
+        $this->precheck(['virtual_cameras' => ['OBS Virtual Camera'], 'camera_label' => 'Integrated Camera'])->assertOk();
+        $this->assertSame(['OBS Virtual Camera'], ExamPrecheck::latest('id')->first()->env['virtual_cameras']);
+
+        $this->precheck(['virtual_cameras' => ['OBS Virtual Camera'], 'camera_label' => 'OBS Virtual Camera'])
+            ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'camera ảo') && str_contains($m, 'OBS Virtual Camera'));
+    }
+
+    public function test_identity_exams_need_a_passed_liveness_check(): void
+    {
+        $this->exam->update(['monitoring_config' => ['ai_face_check' => true, 'ai_identity' => true]]);
+        $media = ['camera' => 'ok', 'face' => 'ok', 'enroll' => 'ok'];
+
+        $this->precheck([], $media)->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'kiểm tra người thật'));
+        $this->precheck([], $media + ['liveness' => 'idle'])->assertStatus(422);
+        $this->precheck([], $media + ['liveness' => 'fail'])->assertStatus(422);
+        // a DEV "warn" counts only when the server allows dev clients
+        config(['foxy.precheck.allow_dev' => false]);
+        $this->precheck(['dev' => true], $media + ['liveness' => 'warn'])->assertStatus(422);
+        $this->precheck([], $media + ['liveness' => 'ok'])->assertOk();
+
+        // without identity checking, liveness is not required
+        $this->exam->update(['monitoring_config' => ['ai_face_check' => true]]);
+        $this->precheck([], ['camera' => 'ok', 'face' => 'ok'])->assertOk();
     }
 
     public function test_virtual_camera_names(): void

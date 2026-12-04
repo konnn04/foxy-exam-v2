@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\TelemetryController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Internal\EventsController as InternalEventsController;
 use App\Http\Controllers\Api\V1\Student\RealtimeController;
+use App\Http\Middleware\RequireClientVersion;
 use App\Http\Middleware\VerifyInternalSignature;
 
 /*
@@ -23,6 +24,12 @@ Route::prefix('v1')->group(function () {
     Route::get('/public/violation-rules', [TelemetryController::class, 'violationRules']);
     // plans, prices, contact, latest app: the live facts the landing assistant (and any bot) reads
     Route::get('/public/facts', [\App\Http\Controllers\LandingChatController::class, 'facts'])->middleware('throttle:60,1');
+    // news and release notes: FoxyClient's "What's new" reads these
+    Route::middleware('throttle:60,1')->group(function () {
+        Route::get('/public/posts', [\App\Http\Controllers\Api\V1\Public\PostController::class, 'index']);
+        Route::get('/public/posts/{slug}', [\App\Http\Controllers\Api\V1\Public\PostController::class, 'show'])->where('slug', '[a-z0-9-]{1,160}');
+        Route::get('/public/whats-new', [\App\Http\Controllers\Api\V1\Public\PostController::class, 'whatsNew']);
+    });
     Route::get('/public/organizations', [\App\Http\Controllers\Api\V1\Public\OrganizationController::class, 'publicList']);
 
     // Phone camera: the token in the link is the credential
@@ -48,7 +55,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/logout', [\App\Http\Controllers\Api\V1\Auth\AuthController::class, 'logout']);
 
         // Student Portal & Exam Taking Flow
-        Route::prefix('student')->group(function () {
+        Route::prefix('student')->middleware(RequireClientVersion::class)->group(function () {
             // Dashboard
             Route::get('/dashboard', [\App\Http\Controllers\Api\V1\Student\DashboardController::class, 'index']);
 
