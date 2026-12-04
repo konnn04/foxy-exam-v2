@@ -62,7 +62,7 @@ class CourseController extends Controller
         if (!$isEnrolled) {
             return response()->json([
                 'success' => false,
-                'message' => 'Bạn chưa được ghi danh vào khóa học này.',
+                'message' => __('api.common.not_enrolled_course'),
             ], 403);
         }
 
@@ -138,7 +138,7 @@ class CourseController extends Controller
         if (!$user->enrolledCourses()->where('courses.id', $course->id)->exists()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Bạn chưa được ghi danh vào khóa học này.',
+                'message' => __('api.common.not_enrolled_course'),
             ], 403);
         }
 

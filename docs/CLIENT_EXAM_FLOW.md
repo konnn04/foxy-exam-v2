@@ -103,7 +103,7 @@ Mỗi vi phạm cần ảnh có tối đa 3 ảnh (`details.evidence`): **màn h
    "Môi trường máy" lấy từ Rust `env_check` (`client/src-tauri/src/env_check.rs`): máy ảo (CPUID vendor, chuỗi SMBIOS, driver guest;
    bit hypervisor đơn lẻ không tính vì Windows bật VBS/WSL2 cũng có), Remote Desktop, hệ điều hành, thời điểm khởi động.
 2. Bấm **Bắt đầu** → `POST /student/exams/{id}/precheck` gửi kết quả + môi trường (camera đang dùng, camera ảo thấy được, thiết bị capture, số màn hình).
-   Máy chủ (`App\Support\Precheck`) xét lại theo chính sách kỳ thi: `allowed_os`, `block_vm`, `block_virtual_camera`, điều khiển từ xa (luôn chặn),
+   Máy chủ (`App\Support\Precheck`) xét lại theo chính sách kỳ thi: `allowed_os`, `block_vm`, `block_virtual_camera` (chỉ xét camera đang dùng, các camera ảo khác chỉ được lưu lại), điều khiển từ xa (luôn chặn),
    các mục bắt buộc. Mọi lần kiểm tra được lưu ở `exam_prechecks` (cả lần bị từ chối); lần đạt nhận mã dùng một lần, hết hạn sau 15 phút, gắn với máy.
 3. `POST /start` (lượt mới **và** vào lại) bắt buộc có mã đó (`428 PRECHECK_REQUIRED` nếu thiếu). Mỗi lần vào, máy chủ đổi **khoá phiên**
    (`session_key`, lưu băm ở `exam_attempts.session_token`); app gửi lại qua header `X-Foxy-Session` và chỉ giữ trong `sessionStorage`,

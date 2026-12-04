@@ -8,6 +8,7 @@ import { getViolationRules, reportViolation, sendOpLogBatch, type MonitoringConf
 import { bypass } from "./dev";
 import { envCheck } from "./environment";
 import { type RealtimeClient } from "./realtime";
+import { translate, useI18n } from "./i18n";
 import {
   DEFAULT_BANNED_APPS,
   captureDevices,
@@ -75,8 +76,10 @@ const externalKeyboards = (devices: Device[]) =>
  * Giám sát phòng thi dựa trên module Rust: bật khi `start()` (vào thi), tắt khi
  * `stop()` (nộp bài / rời phòng). Mọi vi phạm vừa hiện trong panel giám sát vừa
  * gửi lên server (`/student/violation`).
+ * The `message` of a violation is for the proctor and stays Vietnamese; the student sees `violation.<TYPE>` (docs/I18N.md).
  */
 export function useExamGuard(config: Partial<MonitoringConfig> | null | undefined, rt?: RealtimeClient | null) {
+  useI18n();
   const [state, setState] = useState<ExamGuardState>(INITIAL);
   const activeRef = useRef(false);
   const seq = useRef(0);
@@ -456,9 +459,9 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
   const blockReason = !state.active
     ? null
     : state.bannedRunning.length > 0
-      ? `Hãy đóng ứng dụng bị cấm: ${[...new Set(state.bannedRunning.map((p) => p.name))].join(", ")}`
+      ? translate("guard.closeBanned", { names: [...new Set(state.bannedRunning.map((p) => p.name))].join(", ") })
       : state.displays > 1
-        ? `Hãy ngắt kết nối màn hình phụ (đang có ${state.displays} màn hình)`
+        ? translate("guard.unplugDisplay", { n: state.displays })
         : null;
 
   return { ...state, blockReason, start, stop, onPaste, report: record };

@@ -57,7 +57,7 @@ class MobileCameraController extends Controller
     {
         $user = $request->user();
         if (($exam->monitoring_config['extra_camera'] ?? 'off') === 'off') {
-            return response()->json(['success' => false, 'message' => 'Kỳ thi này không dùng camera mở rộng.'], 422);
+            return response()->json(['success' => false, 'message' => __('api.mobile.disabled')], 422);
         }
         MobileCameraToken::where('user_id', $user->id)->where('exam_id', $exam->id)->whereNull('attempt_id')->delete();
 
@@ -108,7 +108,7 @@ class MobileCameraController extends Controller
                     'success' => true,
                     'ok' => false,
                     'problem' => 'portrait',
-                    'message' => 'Điện thoại đang đặt dọc. Vui lòng xoay ngang điện thoại (Landscape) để bao quát cả người và màn hình laptop.',
+                    'message' => __('api.mobile.portrait'),
                 ]);
             }
             // Sample 8x6 grid for luminance & variance
@@ -138,18 +138,18 @@ class MobileCameraController extends Controller
                     'ok' => false,
                     'problem' => 'camera_covered_or_dark',
                     'message' => $mean < 16
-                        ? 'Khung hình từ điện thoại quá tối hoặc bị che khuất. Hãy bật đèn và bỏ vật chắn camera.'
-                        : 'Khung hình từ điện thoại bị mờ hoặc chỉ chiếu vào một mặt phẳng đồng màu (bàn/tường). Hãy đặt điện thoại nhìn chéo vào bạn và laptop.',
+                        ? __('api.mobile.dark')
+                        : __('api.mobile.flat'),
                 ]);
             }
         }
 
         if (AiService::endpoints() === [] || !AiService::serviceOnline('objects')) {
-            return response()->json(['success' => true, 'ok' => true, 'skipped' => true, 'message' => 'Khung hình ngang hợp lệ (chế độ kiểm tra cục bộ).']);
+            return response()->json(['success' => true, 'ok' => true, 'skipped' => true, 'message' => __('api.mobile.ok_local')]);
         }
         $result = AiService::detectObjects($bytes, 0.30);
         if (!$result) {
-            return response()->json(['success' => true, 'ok' => true, 'skipped' => true, 'message' => 'Khung hình ngang hợp lệ (bỏ qua AI đối tượng tạm thời).']);
+            return response()->json(['success' => true, 'ok' => true, 'skipped' => true, 'message' => __('api.mobile.ok_skip_ai')]);
         }
         $objects = collect($result['objects'] ?? []);
         $labels = $objects->pluck('label');
@@ -165,10 +165,10 @@ class MobileCameraController extends Controller
             'problem' => $problem,
             'objects' => $labels->values()->all(),
             'message' => match ($problem) {
-                'no_person_no_laptop' => 'Không thấy thí sinh và laptop trong khung hình. Đặt điện thoại nằm ngang ở góc bàn nhìn chéo (90°) vào cả hai.',
-                'no_person' => 'Đã thấy laptop nhưng chưa thấy rõ thí sinh trong khung hình của điện thoại. Hãy lùi điện thoại ra xa hơn một chút.',
-                'no_laptop' => 'Đã thấy thí sinh nhưng chưa thấy màn hình laptop trong khung hình. Hãy xoay góc điện thoại để thấy cả hai tay và màn hình laptop.',
-                default => 'Góc đặt điện thoại hợp lệ: đã nhận diện rõ thí sinh và màn hình laptop.',
+                'no_person_no_laptop' => __('api.mobile.no_person_no_laptop'),
+                'no_person' => __('api.mobile.no_person'),
+                'no_laptop' => __('api.mobile.no_laptop'),
+                default => __('api.mobile.ok'),
             },
         ]);
     }

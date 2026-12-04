@@ -93,7 +93,7 @@ class DashboardController extends Controller
                     'name' => $c->name,
                     'code' => $c->code,
                     'description' => $c->description,
-                    'teacher_name' => $c->teacher?->name ?? 'Chưa gán',
+                    'teacher_name' => $c->teacher?->name ?? __('api.common.unassigned'),
                     'exams_count' => $c->exams_count,
                 ]),
                 'upcoming_exams' => $upcomingExams,

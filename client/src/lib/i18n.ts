@@ -13,6 +13,8 @@ import viExam from "../locales/vi/exam.json";
 import enExam from "../locales/en/exam.json";
 import viLobby from "../locales/vi/lobby.json";
 import enLobby from "../locales/en/lobby.json";
+import viRuntime from "../locales/vi/runtime.json";
+import enRuntime from "../locales/en/runtime.json";
 
 export type Lang = "vi" | "en";
 
@@ -52,6 +54,7 @@ const vi: Record<string, string> = {
   ...viMain,
   ...viExam,
   ...viLobby,
+  ...viRuntime,
 };
 
 const en: Record<string, string> = {
@@ -61,6 +64,7 @@ const en: Record<string, string> = {
   ...enMain,
   ...enExam,
   ...enLobby,
+  ...enRuntime,
 };
 
 const DICT: Record<Lang, Record<string, string>> = { vi, en };

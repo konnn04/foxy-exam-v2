@@ -48,7 +48,7 @@ Tạo một kỳ thi trắc nghiệm, bật camera. Mỗi lần vào thi, trang 
 | Kiểm tra | Cách làm | Kết quả đúng |
 |---|---|---|
 | Máy ảo | Chạy FoxyClient trong VirtualBox / VMware / QEMU | Dòng "Môi trường máy" đỏ; nếu cố bấm Bắt đầu, máy chủ trả "Máy đang chạy trong máy ảo". Tắt "Chặn máy ảo" ở kỳ thi thì vào được |
-| Camera ảo | `sudo modprobe v4l2loopback card_label="OBS Virtual Camera"` rồi chọn camera đó | Dòng Camera đỏ "là camera ảo"; máy chủ cũng từ chối ở precheck |
+| Camera ảo | `sudo modprobe v4l2loopback card_label="OBS Virtual Camera"` khi có thêm webcam thật | Danh sách camera ghi "(camera ảo)" và không cho chọn; app tự dùng webcam thật và vào thi được (máy chủ chỉ lưu tên camera ảo cho giám thị). Chỉ còn camera ảo: dòng Camera đỏ, máy chủ từ chối ở precheck |
 | Hệ điều hành | Kỳ thi chỉ chọn Windows, vào từ Linux | "Kỳ thi chỉ cho phép: Windows" |
 | Điều khiển từ xa | Mở app qua xrdp, hoặc `ssh -X` rồi chạy app | Precheck từ chối; giữa giờ thi (kiểm tra mỗi 60 s) ghi vi phạm `REMOTE_SESSION` |
 | Precheck có chữ ký | Gọi thẳng `POST /api/v1/student/exams/{id}/start` không có `precheck_token` | `428 PRECHECK_REQUIRED` |

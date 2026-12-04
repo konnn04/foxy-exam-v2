@@ -21,7 +21,7 @@ class RequireBiometricConsent
             return response()->json([
                 'success' => false,
                 'code' => 'BIOMETRIC_CONSENT_REQUIRED',
-                'message' => 'Bạn cần đồng ý chính sách xử lý dữ liệu sinh trắc học để tiếp tục.',
+                'message' => __('api.common.biometric_consent'),
                 'policy_version' => BiometricPolicy::VERSION,
             ], 403);
         }

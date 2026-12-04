@@ -20,5 +20,7 @@
   "chat.you": "You",
   "chat.proctor": "Proctor",
   "chat.send": "Send",
-  "chat.close": "Close"
+  "chat.close": "Close",
+  "common.understood": "Got it",
+  "common.genericError": "Something went wrong, try again later."
 }

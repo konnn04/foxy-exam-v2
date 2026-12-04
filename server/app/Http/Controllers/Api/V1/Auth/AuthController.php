@@ -29,7 +29,7 @@ class AuthController extends Controller
             if (!$org) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Mã tổ chức hoặc trường học không tồn tại.',
+                    'message' => __('api.auth.org_not_found'),
                 ], 404);
             }
             $userQuery->where('organization_id', $org->id);
@@ -45,7 +45,7 @@ class AuthController extends Controller
         if (!$allowed || !$user || !Hash::check($password, $user->password)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Tên đăng nhập hoặc mật khẩu không chính xác.',
+                'message' => __('api.auth.bad_credentials'),
             ], 401);
         }
         \App\Support\LoginGuard::succeeded($user, (string) $request->ip());
@@ -53,14 +53,14 @@ class AuthController extends Controller
         if ($user->role !== 'STUDENT') {
             return response()->json([
                 'success' => false,
-                'message' => 'Tài khoản này không phải là tài khoản sinh viên.',
+                'message' => __('api.auth.not_student'),
             ], 403);
         }
 
         if ($user->status === 'SUSPENDED') {
             return response()->json([
                 'success' => false,
-                'message' => 'Tài khoản sinh viên này đã bị khóa hoặc tạm ngưng.',
+                'message' => __('api.auth.student_locked'),
             ], 403);
         }
 
@@ -86,7 +86,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Đăng nhập sinh viên thành công.',
+            'message' => __('api.auth.login_ok'),
             'access_token' => $token,
             'token_type' => 'Bearer',
             'user' => $userData,
@@ -140,7 +140,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Đăng xuất thành công.',
+            'message' => __('api.auth.logged_out'),
         ]);
     }
 }

@@ -27,7 +27,7 @@ class RealtimeController extends Controller
     {
         if (!$this->realtime->enabled()) {
             // the client keeps working over the plain REST endpoints (/student/op-log, /student/violation, ...)
-            return response()->json(['success' => false, 'error_code' => 'REALTIME_DISABLED', 'message' => 'Realtime chưa được bật trên máy chủ này.'], 503);
+            return response()->json(['success' => false, 'error_code' => 'REALTIME_DISABLED', 'message' => __('api.realtime.disabled')], 503);
         }
 
         $user = $request->user();
@@ -37,7 +37,7 @@ class RealtimeController extends Controller
             : $query->where('status', 'IN_PROGRESS')->latest()->first();
 
         if (!$attempt || $attempt->status !== 'IN_PROGRESS') {
-            return response()->json(['success' => false, 'message' => 'Không có phiên làm bài đang diễn ra.'], 409);
+            return response()->json(['success' => false, 'message' => __('api.common.no_active_attempt')], 409);
         }
         if ($stale = \App\Support\Precheck::guard($request, $attempt)) {
             return $stale;

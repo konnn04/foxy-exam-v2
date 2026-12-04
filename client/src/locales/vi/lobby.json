@@ -20,7 +20,7 @@
   "lobby.liveness.step": "Bước {n}/2: {text}",
   "lobby.liveness.done": "Đã xác nhận bạn là người thật",
   "lobby.liveness.failed": "Chưa đạt — nhấn “Thử lại” và làm đúng từng bước",
-  "lobby.liveness.idle": "Bật camera, ngồi thẳng rồi nhấn “Bắt đầu”",
+  "lobby.liveness.idle": "Tự bắt đầu khi camera thấy rõ khuôn mặt bạn",
   "lobby.liveness.blink": "Chớp mắt 2 lần",
   "lobby.liveness.turn": "Quay đầu sang một bên rồi nhìn thẳng lại",
   "lobby.cam.devBypassFace": "Dev: bỏ qua nhận diện khuôn mặt",
@@ -162,5 +162,7 @@
   "lobby.env.remote": "Máy đang được điều khiển từ xa (Remote Desktop). Hãy ngồi trực tiếp tại máy.",
   "lobby.env.os": "Kỳ thi chỉ cho phép: {allowed}.",
   "lobby.cam.virtual": "“{name}” là camera ảo, không được dùng để thi. Chọn camera thật.",
-  "lobby.dlg.precheckTitle": "Máy chưa đạt yêu cầu vào thi"
+  "lobby.dlg.precheckTitle": "Máy chưa đạt yêu cầu vào thi",
+  "lobby.liveness.unavailable": "Máy này không chạy được phân tích khuôn mặt nên không kiểm tra được người thật. Bấm “Kiểm tra lại” hoặc báo giám thị.",
+  "lobby.cam.virtualTag": "(camera ảo)"
 }

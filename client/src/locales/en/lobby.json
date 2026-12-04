@@ -20,7 +20,7 @@
   "lobby.liveness.step": "Step {n}/2: {text}",
   "lobby.liveness.done": "Confirmed: you are a real person",
   "lobby.liveness.failed": "Not passed — press “Try again” and follow each step",
-  "lobby.liveness.idle": "Turn on the camera, sit straight, then press “Start”",
+  "lobby.liveness.idle": "Starts by itself once the camera clearly sees your face",
   "lobby.liveness.blink": "Blink twice",
   "lobby.liveness.turn": "Turn your head to one side, then look straight again",
   "lobby.cam.devBypassFace": "Dev: face detection skipped",
@@ -162,5 +162,7 @@
   "lobby.env.remote": "This computer is being controlled remotely (Remote Desktop). Sit at the machine itself.",
   "lobby.env.os": "This exam only allows: {allowed}.",
   "lobby.cam.virtual": "“{name}” is a virtual camera and cannot be used. Pick a real camera.",
-  "lobby.dlg.precheckTitle": "This computer cannot enter the exam yet"
+  "lobby.dlg.precheckTitle": "This computer cannot enter the exam yet",
+  "lobby.liveness.unavailable": "Face analysis cannot run on this computer, so the liveness check cannot run. Press “Check again” or tell the proctor.",
+  "lobby.cam.virtualTag": "(virtual camera)"
 }

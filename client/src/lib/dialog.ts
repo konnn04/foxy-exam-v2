@@ -1,3 +1,4 @@
+import { translate } from "./i18n";
 /**
  * Imperative dialogs and toasts, callable from anywhere (components, hooks, plain modules).
  * `<DialogHost />` (components/Dialogs.tsx) renders them; one host is mounted per window.
@@ -61,8 +62,8 @@ function open(kind: "alert" | "confirm", o: Options): Promise<boolean> {
         title: o.title,
         text: o.text,
         tone: o.tone ?? "default",
-        confirmLabel: o.confirmLabel ?? (kind === "alert" ? "Đã hiểu" : "Xác nhận"),
-        cancelLabel: o.cancelLabel ?? "Huỷ",
+        confirmLabel: o.confirmLabel ?? translate(kind === "alert" ? "common.understood" : "common.confirm"),
+        cancelLabel: o.cancelLabel ?? translate("common.cancel"),
         delaySeconds: o.delaySeconds ?? 0,
         resolve,
       },
@@ -103,7 +104,7 @@ export const toast = {
 };
 
 /** Turns any thrown value into text a candidate can read. */
-export function errorText(err: unknown, fallback = "Có lỗi xảy ra, thử lại sau."): string {
+export function errorText(err: unknown, fallback = translate("common.genericError")): string {
   if (err instanceof Error && err.message) return err.message;
   if (typeof err === "string" && err) return err;
   return fallback;

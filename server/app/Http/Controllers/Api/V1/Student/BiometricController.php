@@ -58,17 +58,17 @@ class BiometricController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);
         $user = $request->user();
         if ($user->face_locked_at === null) {
-            return response()->json(['success' => false, 'message' => 'Khuôn mặt của bạn chưa bị khoá, bạn có thể đăng ký lại ngay.'], 422);
+            return response()->json(['success' => false, 'message' => __('api.face.not_locked')], 422);
         }
         if (FaceChangeRequest::where('user_id', $user->id)->where('status', 'PENDING')->exists()) {
-            return response()->json(['success' => false, 'message' => 'Bạn đã có một yêu cầu đang chờ duyệt.'], 409);
+            return response()->json(['success' => false, 'message' => __('api.face.request_pending')], 409);
         }
         $row = FaceChangeRequest::create(['user_id' => $user->id, 'reason' => trim($data['reason']), 'status' => 'PENDING']);
         if ($user->organization_id) {
             Notify::staff($user->organization_id, 'face_request', "{$user->name} xin đổi khuôn mặt", $row->reason, '/admin/faces?tab=requests', 'face_request', ['name' => $user->name]);
         }
 
-        return response()->json(['success' => true, 'message' => 'Đã gửi yêu cầu. Giảng viên sẽ duyệt và mở khoá cho bạn.', 'data' => ['id' => $row->id]], 201);
+        return response()->json(['success' => true, 'message' => __('api.face.request_sent'), 'data' => ['id' => $row->id]], 201);
     }
 
     public function changeStatus(Request $request): JsonResponse
@@ -83,7 +83,7 @@ class BiometricController extends Controller
     {
         $user = $request->user();
         if ($user->face_locked_at !== null) {
-            return response()->json(['success' => false, 'message' => 'Khuôn mặt đã được đăng ký và khoá. Gửi yêu cầu đổi khuôn mặt nếu cần thay.'], 423);
+            return response()->json(['success' => false, 'message' => __('api.face.locked_request')], 423);
         }
         FaceEnrollToken::where('user_id', $user->id)->whereNull('used_at')->delete();
         $raw = FaceEnrollToken::generate();

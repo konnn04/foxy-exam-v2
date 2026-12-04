@@ -13,7 +13,7 @@ import { useExamRuntime } from "../lib/examRuntime";
 import ExamLobby from "../components/ExamLobby";
 import { clearAnswerQueue, flushAnswers, onQueueChange, pendingAnswers, queueAnswer } from "../lib/answerQueue";
 import { clearPendingExam, getLobbyMedia, getPendingExam, savePendingExam, type PendingExam } from "../lib/lobbyMedia";
-import { useI18n } from "../lib/i18n";
+import { translate, useI18n } from "../lib/i18n";
 import {
   ApiError,
   finishExam,
@@ -119,7 +119,7 @@ export default function ExamClassic() {
             setPending(p);
             return;
           }
-          setLoadError(err instanceof ApiError ? err.message : "Không tải được đề thi.");
+          setLoadError(err instanceof ApiError ? err.message : t("exam.loadFail"));
         })
         .finally(() => setLoading(false));
     },
@@ -292,7 +292,7 @@ export default function ExamClassic() {
     try {
       // answers still waiting for the network must reach the server before the paper is closed
       if (!(await flushAnswers())) {
-        setSubmitError(`Còn ${pendingAnswers()} câu trả lời chưa lưu được lên máy chủ (mất mạng?). Kiểm tra kết nối rồi nộp lại, bài làm vẫn được giữ trên máy.`);
+        setSubmitError(t("exam.unsavedAnswers", { n: pendingAnswers() }));
         return;
       }
       await submitExamAttempt(session.exam.id, session.attemptId).catch((e) => {
@@ -305,7 +305,7 @@ export default function ExamClassic() {
       setShowSubmit(false);
       await leave();
     } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : "Nộp bài thất bại, vui lòng thử lại.");
+      setSubmitError(err instanceof ApiError ? err.message : t("exam.submitFail"));
     } finally {
       setSubmitting(false);
     }
@@ -363,10 +363,10 @@ export default function ExamClassic() {
 
               <div className="flex items-center gap-2">
                 <Badge tone={meta.tone}>{t(meta.labelKey)}</Badge>
-                {!!current.points && <span className="text-[11px] text-muted">{current.points} điểm</span>}
-                {current.type === "MULTIPLE_CHOICE" && <span className="text-[11px] text-muted">· chọn nhiều đáp án</span>}
+                {!!current.points && <span className="text-[11px] text-muted">{t("exam.points", { n: current.points })}</span>}
+                {current.type === "MULTIPLE_CHOICE" && <span className="text-[11px] text-muted">{t("exam.multiHint")}</span>}
               </div>
-              <h2 className="mt-3 text-[13px] font-semibold text-accent-fg">Câu {numbers.get(current.id)}</h2>
+              <h2 className="mt-3 text-[13px] font-semibold text-accent-fg">{t("exam.questionN", { n: numbers.get(current.id) ?? "" })}</h2>
               {current.type !== "MULTIPLE_FILL_IN_BLANK" && <Markdown className="mt-1 text-[15px] font-medium text-fg">{current.content}</Markdown>}
 
               <div className="mt-5">
@@ -456,14 +456,14 @@ export default function ExamClassic() {
                   <div className="overflow-hidden rounded-xl border border-line-strong bg-surface focus-within:border-fg/60">
                     {current.settings?.mode && current.settings.mode !== "write" && (
                       <p className="border-b border-warning/40 bg-warning-soft px-3 py-2 text-[11px] text-warning">
-                        Câu này yêu cầu nộp {current.settings.mode === "audio" ? "bản ghi âm" : "tệp đính kèm"} — hình thức này chưa được hỗ trợ trên ứng dụng. Hãy ghi chú ngắn gọn bên dưới và báo giám thị.
+                        {t(current.settings.mode === "audio" ? "exam.essayModeAudio" : "exam.essayModeFile")}
                       </p>
                     )}
                     <div className="flex items-center justify-between border-b border-line px-3 py-1.5 text-[11px] text-subtle">
                       <span>
-                        Dán từ ngoài bị giới hạn
-                        {!!current.settings?.min_words && ` · tối thiểu ${current.settings.min_words} từ`}
-                        {!!current.settings?.max_words && ` · tối đa ${current.settings.max_words} từ`}
+                        {t("exam.pasteLimited")}
+                        {!!current.settings?.min_words && t("exam.minWords", { n: current.settings.min_words })}
+                        {!!current.settings?.max_words && t("exam.maxWords", { n: current.settings.max_words })}
                       </span>
                       <span
                         className={cx(
@@ -472,7 +472,7 @@ export default function ExamClassic() {
                           !!current.settings?.min_words && wordCount(a.answerContent ?? "") < (current.settings?.min_words ?? 0) && "text-warning",
                         )}
                       >
-                        {wordCount(a.answerContent ?? "")} từ
+                        {t("exam.words", { n: wordCount(a.answerContent ?? "") })}
                       </span>
                     </div>
                     <textarea
@@ -577,7 +577,7 @@ export default function ExamClassic() {
                   {renderQuestion(q)}
                 </section>
               ))}
-              {page.items.length === 0 && <p className="rounded-xl border border-dashed border-line-strong px-4 py-3 text-xs text-muted">Đoạn đọc này chưa có câu hỏi.</p>}
+              {page.items.length === 0 && <p className="rounded-xl border border-dashed border-line-strong px-4 py-3 text-xs text-muted">{t("exam.groupEmpty")}</p>}
             </div>
           </main>
         </div>
@@ -607,12 +607,12 @@ export default function ExamClassic() {
           onCancel={() => (setShowSubmit(false), setSubmitError(null))}
           onConfirm={() => void handleSubmit()}
         >
-          Bạn đã trả lời <b className="text-fg">{answeredCount}</b> / {answerable.length} câu.
+          {t("exam.summaryAnswered", { a: answeredCount, total: answerable.length })}
           {answeredCount < answerable.length && (
-            <span className="mt-1 block text-warning">Còn {answerable.length - answeredCount} câu chưa trả lời.</span>
+            <span className="mt-1 block text-warning">{t("exam.summaryLeft", { n: answerable.length - answeredCount })}</span>
           )}
-          {flags.size > 0 && <span className="mt-1 block">Có {flags.size} câu đang đánh dấu xem lại.</span>}
-          {saveState === "error" && <span className="mt-1 block text-danger">Có câu trả lời chưa lưu được lên máy chủ.</span>}
+          {flags.size > 0 && <span className="mt-1 block">{t("exam.summaryFlagged", { n: flags.size })}</span>}
+          {saveState === "error" && <span className="mt-1 block text-danger">{t("exam.summaryUnsaved")}</span>}
           {submitError && <span className="mt-2 block rounded-md bg-danger-soft px-2 py-1.5 text-danger">{submitError}</span>}
         </ConfirmModal>
       )}
@@ -727,7 +727,7 @@ function FillBlanks({
       value={values[i] ?? ""}
       onChange={(e) => set(i, e.target.value)}
       onPaste={onPaste}
-      aria-label={`Chỗ trống ${i + 1}`}
+      aria-label={translate("exam.blankN", { n: i + 1 })}
       placeholder={`(${i + 1})`}
       className="mx-1 inline-block h-8 w-40 rounded-lg border border-line-strong bg-surface px-2 text-center text-sm text-fg outline-none focus:border-fg/60"
     />
@@ -747,7 +747,7 @@ function FillBlanks({
         .filter((i) => !used.has(i))
         .map((i) => (
           <div key={i} className="mt-2 flex items-center gap-2 text-xs text-muted">
-            Chỗ trống {i + 1}: {input(i)}
+            {translate("exam.blankN", { n: i + 1 })}: {input(i)}
           </div>
         ))}
     </div>
@@ -764,9 +764,9 @@ interface ExamPage {
 function pageLabel(pg: ExamPage, numbers: Map<number, number>, short = false): string {
   const first = numbers.get(pg.items[0]?.id ?? -1);
   const last = numbers.get(pg.items[pg.items.length - 1]?.id ?? -1);
-  if (first === undefined) return short ? "§" : "Đoạn đọc";
+  if (first === undefined) return short ? "§" : translate("exam.passage");
   const range = last !== undefined && last !== first ? `${first}–${last}` : `${first}`;
-  return short ? range : `Câu ${range}`;
+  return short ? range : translate("exam.questionN", { n: range });
 }
 
 /** Shared passage of a GROUP_QUESTION: text, image or audio (limited plays, optional seeking). */
@@ -779,7 +779,7 @@ function GroupPassage({ parent }: { parent: ClassicalQuestionItem }) {
   return (
     <div className="mb-5 rounded-xl border border-line bg-surface p-4">
       <p className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-subtle">
-        <BookOpenText size={12} /> {st.media === "audio" ? "Bài nghe dùng chung" : st.media === "image" ? "Hình ảnh dùng chung" : "Đoạn đọc dùng chung"}
+        <BookOpenText size={12} /> {translate(st.media === "audio" ? "exam.sharedAudio" : st.media === "image" ? "exam.sharedImage" : "exam.sharedText")}
       </p>
       {parent.content && <Markdown>{parent.content}</Markdown>}
       {st.passage && <Markdown className="mt-2">{st.passage}</Markdown>}
@@ -789,12 +789,12 @@ function GroupPassage({ parent }: { parent: ClassicalQuestionItem }) {
           <audio ref={audio} src={assetUrl(st.audio_url) ?? undefined} controls={!!st.allow_seek && !blocked} onPlay={() => setPlays((n) => n + 1)} className="h-9 flex-1" />
           {!st.allow_seek && (
             <Button size="sm" disabled={blocked} onClick={() => void audio.current?.play()}>
-              Phát
+              {translate("exam.play")}
             </Button>
           )}
           {limit > 0 && (
             <span className="font-mono text-[11px] text-muted">
-              {Math.min(plays, limit)}/{limit} lượt nghe
+              {translate("exam.plays", { n: Math.min(plays, limit), limit })}
             </span>
           )}
         </div>

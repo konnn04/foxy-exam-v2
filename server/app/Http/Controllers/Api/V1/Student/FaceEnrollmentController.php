@@ -22,7 +22,7 @@ class FaceEnrollmentController extends Controller
         $request->validate(['frame' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:4096']]);
         $user = $request->user();
         if ($user->face_locked_at !== null) {
-            return response()->json(['success' => false, 'message' => 'Khuôn mặt của bạn đã được đăng ký và khoá. Liên hệ giảng viên để đăng ký lại.'], 423);
+            return response()->json(['success' => false, 'message' => __('api.face.locked_contact')], 423);
         }
         $result = FaceReference::enroll($user, (string) file_get_contents($request->file('frame')->getRealPath()));
         if (!$result['ok']) {
