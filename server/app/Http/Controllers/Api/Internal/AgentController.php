@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Internal;
 use App\Http\Controllers\Controller;
 use App\Models\ExamAttempt;
 use App\Services\Realtime;
+use App\Support\AiTuning;
 use App\Support\FaceReference;
 use App\Support\MonitoringConfig;
 use App\Support\ProhibitedObjects;
@@ -40,6 +41,12 @@ class AgentController extends Controller
             ],
             'has_reference' => FaceReference::has($a->user),
         ];
+    }
+
+    /** The analysis settings tuned at /admin/platform/ai-tuning; the agent polls this about once a minute. */
+    public function config(): JsonResponse
+    {
+        return response()->json(AiTuning::agent());
     }
 
     public function attempt(int $id): JsonResponse

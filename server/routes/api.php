@@ -123,6 +123,7 @@ Route::prefix('v1')->group(function () {
 Route::prefix('internal/v1')->middleware(VerifyInternalSignature::class)->group(function () {
     Route::post('/events/bulk', [InternalEventsController::class, 'bulk']);
     // the supervisor agent: what to check for an attempt, and the student's reference face
+    Route::get('/agent/config', [\App\Http\Controllers\Api\Internal\AgentController::class, 'config']);
     Route::get('/agent/attempts/lookup', [\App\Http\Controllers\Api\Internal\AgentController::class, 'lookup']);
     Route::get('/agent/attempts/{id}', [\App\Http\Controllers\Api\Internal\AgentController::class, 'attempt'])->whereNumber('id');
     Route::get('/agent/attempts/{id}/face-reference', [\App\Http\Controllers\Api\Internal\AgentController::class, 'faceReference'])->whereNumber('id');

@@ -39,7 +39,7 @@ Hai loại, đều tuỳ chọn:
 
 1. **Client tự quay (nhẹ, bật theo kỳ thi)** — tuỳ chọn *Quay clip quanh vi phạm* (`monitoring_config.violation_clips`, cần bật camera hoặc bắt buộc chia sẻ màn hình).
    Mỗi nguồn (camera, màn hình) có hai `MediaRecorder` chạy lệch nhau 5 giây, mỗi cái khởi động lại sau 10 giây, trên bản clone của track đã hạ độ phân giải
-   (camera 640×360 / 10 fps, màn hình 1280×720 / 5 fps, ~300–450 kbps). Khi có vi phạm, bộ ghi lâu nhất (đã có 5–10 giây hình) chạy thêm 5 giây rồi dừng:
+   (tối đa camera 640×360 / 10 fps, màn hình 1280×720 / 5 fps, ~300–450 kbps, và không vượt cấu hình media của nền tảng, `clipProfile` trong `lib/media.ts`). Khi có vi phạm, bộ ghi lâu nhất (đã có 5–10 giây hình) chạy thêm 5 giây rồi dừng:
    clip dài 10–15 giây, có ≥ 5 giây trước và 5 giây sau. Hai clip (camera, màn hình) được tải lên như bằng chứng (`video/webm`), rồi client gọi
    `POST /student/violation-clip` để gắn vào vi phạm (tìm theo loại + thời điểm ±3 giây, thử lại khi core chưa kịp lưu vi phạm). Giãn cách ≥ 15 giây giữa hai clip;
    vi phạm mức LOW không quay; vi phạm nằm trong cửa sổ clip đang quay dùng chung clip đó.

@@ -1,5 +1,6 @@
 import { translate } from "./i18n";
 import { ConnectionState, Room, RoomEvent, Track } from "livekit-client";
+import type { MediaProfile, MediaTrackProfile } from "./api";
 
 /** Camera / microphone / screen helpers shared by the pre-exam setup and the exam windows. */
 
@@ -30,6 +31,77 @@ export function explain(err: unknown): MediaFailure {
 
 /** Message for a failure, in the language currently selected. */
 export const failureText = (f: MediaFailure): string => translate(`media.${f}`);
+
+// ---------------------------------------------------------------------------------------------
+// Quality profile: sent by the server with the exam detail and the realtime session, remembered so a
+// window reopened mid-exam (or an older server that sends nothing) still uses the last known one.
+// ---------------------------------------------------------------------------------------------
+
+export const DEFAULT_MEDIA_PROFILE: MediaProfile = {
+  camera: { width: 1280, height: 720, fps: 15, max_bitrate: 900_000, content_hint: "detail", degradation: "balanced" },
+  screen: { width: 1280, height: 720, fps: 5, max_bitrate: 600_000, content_hint: "detail", degradation: "maintain-resolution" },
+  simulcast: false,
+};
+const PROFILE_KEY = "foxy:media-profile";
+let profile: MediaProfile | null = null;
+
+const sane = (t: Partial<MediaTrackProfile> | undefined, d: MediaTrackProfile): MediaTrackProfile => {
+  const num = (v: unknown, min: number, max: number, def: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def);
+  return {
+    width: num(t?.width, 320, 3840, d.width),
+    height: num(t?.height, 180, 2160, d.height),
+    fps: num(t?.fps, 1, 30, d.fps),
+    max_bitrate: num(t?.max_bitrate, 100_000, 5_000_000, d.max_bitrate),
+    content_hint: t?.content_hint === "motion" || t?.content_hint === "detail" || t?.content_hint === "text" ? t.content_hint : d.content_hint,
+    degradation: t?.degradation === "balanced" || t?.degradation === "maintain-framerate" || t?.degradation === "maintain-resolution" ? t.degradation : d.degradation,
+  };
+};
+
+export function setMediaProfile(p: Partial<MediaProfile> | null | undefined) {
+  if (!p) return;
+  profile = { camera: sane(p.camera, DEFAULT_MEDIA_PROFILE.camera), screen: sane(p.screen, DEFAULT_MEDIA_PROFILE.screen), simulcast: !!p.simulcast };
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    /* only a convenience */
+  }
+}
+
+export function getMediaProfile(): MediaProfile {
+  if (profile) return profile;
+  try {
+    const stored = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "null") as Partial<MediaProfile> | null;
+    if (stored) {
+      setMediaProfile(stored);
+      return profile ?? DEFAULT_MEDIA_PROFILE;
+    }
+  } catch {
+    /* unreadable: the defaults */
+  }
+  return DEFAULT_MEDIA_PROFILE;
+}
+
+/** The violation-clip recorder's scaled-down copy of a live track: never above the live quality, capped for upload size. */
+export function clipProfile(source: "camera" | "screen"): { constraints: MediaTrackConstraints; bitrate: number } {
+  const live = getMediaProfile()[source];
+  const cap = source === "camera" ? { w: 640, h: 360, fps: 10, bitrate: 300_000 } : { w: 1280, h: 720, fps: 5, bitrate: 450_000 };
+  const fps = Math.min(cap.fps, live.fps);
+  return {
+    constraints: { width: { ideal: Math.min(cap.w, live.width) }, height: { ideal: Math.min(cap.h, live.height) }, frameRate: { ideal: fps, max: fps } },
+    bitrate: Math.min(cap.bitrate, live.max_bitrate),
+  };
+}
+
+const hint = (stream: MediaStream, value: string) => {
+  for (const t of stream.getVideoTracks()) {
+    try {
+      t.contentHint = value;
+    } catch {
+      /* not supported by this webview */
+    }
+  }
+  return stream;
+};
 
 const CAMERA_KEY = "foxy:camera-id";
 
@@ -65,15 +137,17 @@ export async function listCameras(): Promise<CameraInfo[]> {
 
 /** Opens the chosen camera (the remembered one by default); falls back to any camera if that one is gone. */
 export async function openCamera(deviceId: string | null = getPreferredCamera()): Promise<MediaStream> {
-  const base = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } };
+  const p = getMediaProfile().camera;
+  // ideal (not exact): a camera without that mode gives its closest one instead of failing
+  const base = { width: { ideal: p.width }, height: { ideal: p.height }, frameRate: { ideal: p.fps } };
   if (deviceId) {
     try {
-      return await navigator.mediaDevices.getUserMedia({ video: { ...base, deviceId: { exact: deviceId } }, audio: false });
+      return hint(await navigator.mediaDevices.getUserMedia({ video: { ...base, deviceId: { exact: deviceId } }, audio: false }), p.content_hint);
     } catch (e) {
       if ((e as { name?: string })?.name !== "OverconstrainedError" && (e as { name?: string })?.name !== "NotFoundError") throw e;
     }
   }
-  return navigator.mediaDevices.getUserMedia({ video: base, audio: false });
+  return hint(await navigator.mediaDevices.getUserMedia({ video: base, audio: false }), p.content_hint);
 }
 
 export const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
@@ -92,8 +166,9 @@ export class WrongSurfaceError extends Error {
  * accepted - a window or tab would let the candidate hide everything else - and system audio is captured too.
  */
 export async function openScreen(): Promise<MediaStream> {
+  const p = getMediaProfile().screen;
   const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { frameRate: { ideal: 5, max: 10 }, displaySurface: "monitor" },
+    video: { width: { max: p.width }, height: { max: p.height }, frameRate: { ideal: p.fps, max: p.fps }, displaySurface: "monitor" },
     audio: true,
     selfBrowserSurface: "exclude",
     monitorTypeSurfaces: "include",
@@ -105,7 +180,7 @@ export async function openScreen(): Promise<MediaStream> {
     stopStream(stream);
     throw new WrongSurfaceError();
   }
-  return stream;
+  return hint(stream, p.content_hint);
 }
 
 export function stopStream(s: MediaStream | null | undefined) {
@@ -191,10 +266,15 @@ export class LiveKitPublisher {
     const old = this.tracks.get(kind);
     if (old === track) return;
     if (old) await this.room.localParticipant.unpublishTrack(old).catch(() => {});
+    const all = getMediaProfile();
+    const p = all[kind];
+    const encoding = { maxBitrate: p.max_bitrate, maxFramerate: p.fps };
     await this.room.localParticipant.publishTrack(track, {
       source: kind === "camera" ? Track.Source.Camera : Track.Source.ScreenShare,
-      simulcast: false,
-      videoEncoding: kind === "camera" ? { maxBitrate: 350_000, maxFramerate: 12 } : { maxBitrate: 700_000, maxFramerate: 5 },
+      simulcast: all.simulcast,
+      videoEncoding: encoding,
+      ...(kind === "screen" ? { screenShareEncoding: encoding } : {}),
+      degradationPreference: p.degradation,
     });
     this.tracks.set(kind, track);
   }

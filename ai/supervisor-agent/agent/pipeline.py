@@ -9,13 +9,15 @@ from typing import Awaitable, Callable
 import numpy as np
 
 from .clients import AI, AttemptInfo, Core, best_similarity
-from .frames import annotate_boxes
+from .frames import Throttle, annotate_boxes
 from .rules import IdentityRule, MultiPersonRule, ObjectRule, PhoneDriftRule, Presence
+from .settings import AgentSettings
 
 INFO_TTL = 30.0  # how long the attempt's config is trusted before the core is asked again
 log = logging.getLogger("agent")
 FRAME_STALE_SEC = 15.0  # maximum age for bundling companion stream frames (camera / phone / screen)
 SCREEN_LABELS = {"laptop", "tv", "monitor"}
+GATE_SLACK = 0.15  # a check due "now" still runs when its frame arrives up to 15% of a gap early
 
 Resolve = Callable[[], Awaitable["AttemptInfo | None"]]
 
@@ -32,13 +34,17 @@ class State:
     source: str = "camera"
     references: list[np.ndarray] | None = None
     reference_tried: bool = False
+    rules_sig: tuple | None = None
+    face_gate: Throttle = field(default_factory=lambda: Throttle(1.0, slack=GATE_SLACK))
+    object_gate: Throttle = field(default_factory=lambda: Throttle(1.0, slack=GATE_SLACK))
 
 
 class Pipeline:
-    """One frame in, violations out. The same code serves the candidate's camera and the phone camera (`source`)."""
+    """One frame in, violations out. The same code serves the candidate's camera and the phone camera (`source`).
+    Frames arrive at the fastest rate any check needs; each check (faces, objects) runs only when its own rate allows."""
 
-    def __init__(self, core: Core, ai: AI, clock: Callable[[], float] = time.time):
-        self.core, self.ai, self.clock = core, ai, clock
+    def __init__(self, core: Core, ai: AI, clock: Callable[[], float] = time.time, settings: Callable[[], AgentSettings] = AgentSettings):
+        self.core, self.ai, self.clock, self.settings = core, ai, clock, settings
         self.states: dict[str, State] = {}
         # latest frames per attempt_id -> {"camera": (jpeg, ts), "phone": (jpeg, ts), "screen": (jpeg, ts)}
         self.latest_frames: dict[int, dict[str, tuple[bytes, float]]] = {}
@@ -75,6 +81,18 @@ class Pipeline:
             st.references = refs or None
         return st.references
 
+    @staticmethod
+    def _sync_rules(st: State, s: AgentSettings) -> None:
+        """(Re)builds the rule windows when the tuned windows, cooldowns or threshold change."""
+        sig = (s.device_window, s.device_need, s.device_cooldown, s.face_window, s.face_need, s.face_cooldown,
+               s.face_match_threshold, s.people_window, s.people_need, s.people_cooldown)
+        if st.rules_sig == sig:
+            return
+        st.objects = ObjectRule(cooldown=s.device_cooldown, size=s.device_window, need=s.device_need)
+        st.identity = IdentityRule(threshold=s.face_match_threshold, cooldown=s.face_cooldown, size=s.face_window, need=s.face_need)
+        st.multi_person = MultiPersonRule(cooldown=s.people_cooldown, size=s.people_window, need=s.people_need)
+        st.rules_sig = sig
+
     def record_frame(self, attempt_id: int, stream_key: str, jpeg: bytes, now: float | None = None) -> None:
         """Caches the latest frame for a stream (`camera`, `phone`, `screen`) to bundle multi-angle evidence."""
         t = self.clock() if now is None else now
@@ -103,9 +121,16 @@ class Pipeline:
         evidence_key = "phone" if source == "phone" else "camera"
         self.record_frame(info.attempt_id, evidence_key, jpeg, now)
 
+        s = self.settings()
+        self._sync_rules(st, s)
+        st.object_gate.set_fps(s.phone_fps if source == "phone" else s.object_fps)
+        st.face_gate.set_fps(s.face_fps)
+        do_objects = bool(info.extra_camera_objects if source == "phone" else info.ai_objects) and st.object_gate.allow(now)
+        do_face = bool(info.ai_identity) and source == "camera" and st.face_gate.allow(now)
+
         raised: list[str] = []
 
-        if (info.extra_camera_objects if source == "phone" else info.ai_objects):
+        if do_objects:
             found, raw_objects = await self._detect_objects(jpeg, info.prohibited_labels)
             if source == "phone":
                 # the phone is placed to see the candidate AND the exam laptop: a screen there is expected, not prohibited
@@ -146,7 +171,7 @@ class Pipeline:
                     })
                     raised.append("PHONE_ORIENTATION_INVALID")
 
-        if info.ai_identity and source == "camera":
+        if do_face:
             refs = await self._references(st, info)
             similarity: float | None = None
             if refs:

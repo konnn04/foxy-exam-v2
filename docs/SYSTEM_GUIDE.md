@@ -245,7 +245,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Dùng camera ảo (OBS Virtual Camera, ManyCam, DroidCam, NVIDIA Broadcast, v4l2loopback…) | Tên **camera đang dùng** khớp danh sách khoảng 30 phần mềm camera ảo. Camera ảo chỉ cài trên máy được lưu ở `exam_prechecks.env.virtual_cameras` cho giám thị, không chặn | Chặn ở phòng chờ và precheck (`block_virtual_camera`); giữa giờ bật lại camera mà ra camera ảo → `VIRTUAL_CAMERA`, vẫn che bài |
 | Dừng chia sẻ màn hình | Track màn hình dừng | Che bài + `SCREEN_SHARE_STOPPED` |
 | Nói chuyện | YAMNet (MediaPipe Audio) trên máy: điểm "giọng nói" ≥ 0,5 ở 3/5 cửa sổ ~1 s; âm thanh không rời máy | `SPEECH_DETECTED` (khi bật micro) |
-| Người khác thi hộ | Agent AI so khuôn mặt với ảnh đăng ký và mọi góc của bộ đăng ký bằng điện thoại, lấy góc giống nhất: lệch ở 3/5 khung hình (cosine < 0,35) | `FACE_MISMATCH` (cần bật xác thực danh tính) |
+| Người khác thi hộ | Agent AI so khuôn mặt với ảnh đăng ký và mọi góc của bộ đăng ký bằng điện thoại, lấy góc giống nhất: lệch ở 3/5 khung hình (cosine < 0,35; mặc định, chỉnh ở §16.7) | `FACE_MISMATCH` (cần bật xác thực danh tính) |
 | Điện thoại, sách, laptop khác trong khung hình | Agent AI phát hiện vật thể: cùng một vật xuất hiện 2/3 khung | `PROHIBITED_DEVICE` (CRITICAL) |
 | Để vật cấm trong khung hình (camera chính hoặc camera phụ) | Khi `ai_object_lock` bật (mặc định khi có nhận diện vật cấm): agent báo `POST /api/internal/v1/agent/attempts/{id}/object-lock` khi vật xuất hiện (2/3 khung) và khi vật biến mất (3 khung liền không thấy, hoặc 5 s); core gửi lệnh `AI_LOCK` / `AI_UNLOCK`. App che bài bằng lớp đặc, đồng hồ vẫn chạy, không nhập được; agent gửi lại `AI_LOCK` mỗi 15 s, quá 45 s không nhận thì app tự mở. Giám thị thấy "Đang khoá: phát hiện vật cấm" trên ô thí sinh (`device_info.ai_lock`) | Che bài, không thêm vi phạm (vẫn một `PROHIBITED_DEVICE` mỗi lượt) |
 
@@ -702,3 +702,18 @@ Chạy 01:00 mỗi ngày (`routes/console.php`). Chạy bao nhiêu lần trong n
 - **Root admin** (ngữ cảnh nền tảng): `/admin/platform/credits` "Tài khoản & tín dụng": danh sách đơn vị (tìm kiếm, lọc gói / số dư thấp / đã hết, phân trang trên máy chủ) với gói, hạn dùng, số dư, lần nạp gần nhất; mỗi đơn vị: nạp / điều chỉnh (bắt buộc ghi chú, ghi `credits.topup` / `credits.adjust` vào lịch sử thao tác), đổi gói / gia hạn, bật/tắt AI hệ thống, sổ giao dịch phân trang. Hạn mức credit theo gói sửa ở Gói dịch vụ.
 - **Quản trị đơn vị**: `/admin/saas-plans` hiện số dư và sổ giao dịch **của chính đơn vị** (chỉ đọc). Giảng viên thấy badge số credit AI ở Kho đề và hộp thoại AI.
 - Mọi đường dẫn `/admin/platform/*` cần quyền `managePlans` (chỉ ngữ cảnh nền tảng); Super Admin đang "đứng trong" một trường cũng bị chặn (403) như quản trị trường.
+
+### 16.7 Cấu hình AI & media
+
+Root admin chỉnh ở `/admin/platform/ai-tuning` (`PlatformAiTuningController`, ghi `platform.ai_tuning` vào lịch sử thao tác), lưu ở `system_settings.ai.tuning` (`App\Support\AiTuning`), áp dụng không cần triển khai lại:
+
+| Nhóm | Tuỳ chọn (mặc định) | Ai dùng, khi nào |
+|---|---|---|
+| Tần suất | khuôn mặt 0,5 khung/s, vật cấm 1, camera phụ 1, ảnh màn hình 0,2 (0,2–5; màn hình 0,05–2) | Agent đọc `GET /api/internal/v1/agent/config` (ký HMAC) lúc khởi động và mỗi 60 s; core không trả lời thì giữ bản tốt gần nhất (hoặc biến môi trường) |
+| Ngưỡng | điểm vật thể 0,5; khớp mặt cosine 0,35 | như trên |
+| Quy tắc N/M, thời gian chờ | vật cấm 2/3, 60 s; sai mặt 3/5, 120 s; nhiều người 2/3, 60 s | như trên; M tính theo khung **đã phân tích** |
+| Mô hình vật thể | `ssdlite320_mobilenet_v3_large` (4 mô hình torchvision BSD; YOLO AGPL-3.0 chỉ khi dịch vụ dựng với `YOLO=1`) | Agent gửi `model` với mỗi `/v1/detect`; lưu mô hình mới thì core gọi `POST /v1/model` để nạp trước. Trang hiển thị mô hình đã cài theo `/health` của dịch vụ vật thể và từ chối mô hình chưa cài |
+| Camera thí sinh | 1280×720, 15 khung/s, ≤ 900 kbps | FoxyClient nhận `media` trong `GET /student/exams/{id}` và `POST /student/realtime/session`, áp vào `getUserMedia` và LiveKit (`maxBitrate`, `maxFramerate`, contentHint `detail`, degradation `balanced`) từ lượt vào thi tiếp theo |
+| Chia sẻ màn hình | trần 1280×720, 5 khung/s, ≤ 600 kbps, simulcast tắt | `getDisplayMedia` (max width/height) và LiveKit (contentHint `detail`, `maintain-resolution`); clip vi phạm lấy cấu hình nhỏ hơn từ đây |
+
+Giới hạn hợp lệ nằm ở `AiTuning::rules()` (cùng giới hạn ở agent `agent/settings.py` và ở form). Nút "Khôi phục mặc định" điền giá trị mặc định vào form, bấm Lưu mới áp dụng. Chi tiết mô hình và giấy phép: `ai/README.md`.

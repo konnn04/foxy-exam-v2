@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -8,7 +9,10 @@ import httpx
 import numpy as np
 
 from .config import Config
+from .settings import AgentSettings
 from .signing import sign
+
+log = logging.getLogger("agent")
 
 
 @dataclass
@@ -48,6 +52,11 @@ class Core:
 
     def _signed(self, body: bytes = b"") -> dict[str, str]:
         return sign(self.cfg.internal_secret, body)
+
+    async def agent_config(self) -> dict | None:
+        """The analysis settings tuned by the root admin; None when the core answers something else than 200."""
+        r = await self.http.get(f"{self.cfg.core_url}/api/internal/v1/agent/config", headers=self._signed())
+        return r.json() if r.status_code == 200 else None
 
     async def attempt(self, attempt_id: int) -> AttemptInfo | None:
         r = await self.http.get(f"{self.cfg.core_url}/api/internal/v1/agent/attempts/{attempt_id}", headers=self._signed())
@@ -106,14 +115,26 @@ class Core:
 class AI:
     """The face and object services."""
 
-    def __init__(self, cfg: Config, http: httpx.AsyncClient | None = None):
+    def __init__(self, cfg: Config, http: httpx.AsyncClient | None = None, settings=AgentSettings):
         self.cfg = cfg
         self.http = http or httpx.AsyncClient(timeout=6.0)
         self.headers = {"X-AI-Token": cfg.ai_token} if cfg.ai_token else {}
+        self.settings = settings
+        self.refused_model: str | None = None
 
     async def detect(self, jpeg: bytes, labels: tuple[str, ...] = ()) -> tuple[dict[str, float], list[dict]]:
         """Prohibited labels with their best score, plus the raw list of all detected objects with bounding boxes."""
-        r = await self.http.post(f"{self.cfg.object_url}/v1/detect", params={"min_score": 0.5}, files={"frame": ("f.jpg", jpeg, "image/jpeg")}, headers=self.headers)
+        s = self.settings()
+        params: dict = {"min_score": s.object_min_score}
+        if s.object_model and s.object_model != self.refused_model:
+            params["model"] = s.object_model
+        url = f"{self.cfg.object_url}/v1/detect"
+        r = await self.http.post(url, params=params, files={"frame": ("f.jpg", jpeg, "image/jpeg")}, headers=self.headers)
+        if r.status_code == 422 and "model" in params:
+            # the service does not have that model (an image built without YOLO, an older service): use its default
+            self.refused_model = params.pop("model")
+            log.warning("object service refused model %s (%s), using its default model", self.refused_model, r.text[:200])
+            r = await self.http.post(url, params=params, files={"frame": ("f.jpg", jpeg, "image/jpeg")}, headers=self.headers)
         if r.status_code != 200:
             return {}, []
         out = r.json()
