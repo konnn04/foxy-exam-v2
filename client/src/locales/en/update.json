@@ -8,5 +8,8 @@
   "update.error": "Could not check for updates",
   "update.close": "Close",
   "update.retry": "Check again",
-  "update.version": "Version {version}"
+  "update.version": "Version {version}",
+  "update.outdatedTitle": "FoxyExam Client must be updated",
+  "update.outdatedText": "This version is too old: the server requires {version} or newer. The app will download the new version and restart.",
+  "update.outdatedAction": "Update now"
 }

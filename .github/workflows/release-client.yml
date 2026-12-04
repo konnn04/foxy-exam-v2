@@ -1,123 +1,112 @@
-name: Auto Release Exam Guard Client (Tauri)
+name: Release FoxyExam Client (Tauri)
 
-# Tự động build & phát hành GitHub Release (.exe NSIS + .msi) khi:
-# 1. Push lên nhánh `main` và có thay đổi trong `client/` (hoặc file workflow này)
-# 2. Push tag dạng `client-v*.*.*` hoặc `v*.*.*`
-# 3. Kích hoạt thủ công từ tab Actions (workflow_dispatch)
+# Push to main touching client/** (or a manual run) -> next version computed from the `client-vX.Y.Z` tags ->
+# signed Windows build -> draft release with latest.json -> checked -> published as "latest".
+# Nothing is committed back: the version lives in the tag. See docs/CLIENT_RELEASE.md.
 on:
   push:
-    branches:
-      - main
-    paths:
-      - "client/**"
-      - ".github/workflows/release-client.yml"
-    tags:
-      - "client-v*.*.*"
-      - "v*.*.*"
+    branches: [main]
+    paths: ["client/**"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Tên tag bản phát hành tùy chọn (ví dụ: client-v0.1.1). Để trống sẽ tự lấy theo version trong tauri.conf.json."
-        required: false
-        type: string
+      bump:
+        description: "Mức tăng phiên bản (patch = mặc định cho mỗi lần push)"
+        required: true
+        default: patch
+        type: choice
+        options: [patch, minor, major]
 
+# one release at a time: two quick pushes must not compute the same version
 concurrency:
-  group: release-tauri-client-${{ github.ref }}
+  group: release-client
   cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
   release:
-    name: Build & Release Tauri App (${{ matrix.platform }})
-    permissions:
-      contents: write # Quyền tạo GitHub Release, tag và upload gói cài đặt (.exe, .msi, latest.json)
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-          # Mặc định build Windows (.exe NSIS & .msi).
-          # Bỏ comment 2 dòng dưới nếu muốn build thêm cho macOS và Linux:
-          # - platform: macos-latest
-          # - platform: ubuntu-22.04
-
-    runs-on: ${{ matrix.platform }}
+    name: Build & release (windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
 
     steps:
-      - name: Checkout mã nguồn
+      - name: Checkout (full history + tags)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Cài đặt Rust Toolchain (stable)
-        uses: dtolnay/rust-toolchain@stable
+      - name: Updater signing key must be configured
+        env:
+          SIGN_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SIGN_KEY" ]; then
+            echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY is missing: a release without latest.json can never reach installed clients (docs/CLIENT_RELEASE.md)."
+            exit 1
+          fi
 
-      - name: Cache Rust Cargo (tăng tốc độ build Tauri)
-        uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "./client/src-tauri -> target"
 
-      - name: Cài đặt pnpm
-        uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 10
 
-      - name: Cài đặt Node.js 20
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: pnpm
           cache-dependency-path: client/pnpm-lock.yaml
 
-      - name: Cài đặt thư viện hệ thống cho Linux (nếu bật matrix Ubuntu)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
-      - name: Cài đặt dependencies Frontend (client/)
+      - name: Install frontend dependencies
         working-directory: client
         run: pnpm install --frozen-lockfile
 
-      - name: Xác định Version, Tag và Cấu hình Ký số (Updater Signing)
-        id: meta
-        shell: bash
+      - name: Compute the version and write it into package.json / tauri.conf.json / Cargo.toml
+        id: version
+        working-directory: client
         env:
-          INPUT_TAG: ${{ inputs.tag }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
-          SIGN_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          BUMP: ${{ inputs.bump || 'patch' }}
         run: |
-          VERSION=$(node -p "require('./client/src-tauri/tauri.conf.json').version")
-          SHORT_SHA="${SHA:0:7}"
+          node scripts/release-version.test.mjs
+          node scripts/release-version.mjs "$BUMP" --updater
 
-          if [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-          elif [ "$REF_TYPE" = "tag" ]; then
-            TAG="$REF_NAME"
-          else
-            # Khi push trực tiếp lên nhánh main: nếu tag `client-v<version>` đã tồn tại thì gắn thêm mã commit ngắn để không bị trùng tag
-            CANDIDATE="client-v${VERSION}"
-            if git rev-parse "$CANDIDATE" >/dev/null 2>&1; then
-              TAG="client-v${VERSION}-${SHORT_SHA}"
+      - name: Release notes (Vietnamese)
+        id: notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+          SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "body<<FOXY_NOTES_EOF"
+            echo "## FoxyExam Client v${VERSION}"
+            echo
+            echo "Bản phát hành tự động từ nhánh \`main\` (commit \`${SHA:0:7}\`)."
+            echo
+            echo "### Tải về (Windows 64-bit)"
+            echo "- **Thí sinh** (bộ cài độc lập NSIS): \`FoxyExam.Client_${VERSION}_x64-setup.exe\`"
+            echo "- **Phòng máy / triển khai tập trung** (Windows Installer): \`FoxyExam.Client_${VERSION}_x64_en-US.msi\`"
+            echo
+            echo "Máy đã cài bản cũ sẽ tự cập nhật khi mở ứng dụng (hoặc chuột phải icon khay → *Kiểm tra cập nhật*)."
+            echo
+            if [ -n "$PREVIOUS" ]; then
+              echo "### Thay đổi so với ${PREVIOUS}"
+              git log --no-merges -n 60 --pretty='- %s (%h)' "${PREVIOUS}..HEAD" -- client
             else
-              TAG="$CANDIDATE"
+              echo "### Thay đổi"
+              echo "- Bản phát hành đầu tiên theo cách đánh số tự động."
             fi
-          fi
+            echo "FOXY_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
 
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-
-          # Chỉ bật tạo latest.json cho Auto-Updater khi repo đã cấu hình secret TAURI_SIGNING_PRIVATE_KEY
-          if [ -n "$SIGN_KEY" ]; then
-            echo "include_updater=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "include_updater=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Build & Xuất bản GitHub Release (Exam Guard Client)
+      - name: Build, sign and upload (draft release)
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -126,14 +115,41 @@ jobs:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL || 'https://foxyexam.konnn04.dev/api/v1' }}
         with:
           projectPath: client
-          tagName: ${{ steps.meta.outputs.tag }}
-          releaseName: "Exam Guard Client v${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.short_sha }})"
-          releaseBody: |
-            ### Bộ cài đặt Exam Guard Client (Windows 64-bit)
-            Bản phát hành tự động từ nhánh `main` (Commit `${{ github.sha }}`).
-
-            - **Gói cài đặt độc lập dành cho thí sinh (`.exe` NSIS)**: `FoxyExam Client_${{ steps.meta.outputs.version }}_x64-setup.exe`
-            - **Gói triển khai phòng máy tập trung (`.msi` Windows Installer)**: `FoxyExam Client_${{ steps.meta.outputs.version }}_x64_en-US.msi`
-          releaseDraft: false
+          tagName: ${{ steps.version.outputs.tag }}
+          releaseName: "FoxyExam Client v${{ steps.version.outputs.version }}"
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: true
           prerelease: false
-          includeUpdaterJson: ${{ steps.meta.outputs.include_updater == 'true' }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+      - name: Check latest.json and the signatures, then publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh api "repos/${REPO}/releases/${RELEASE_ID}" > release.json
+          node -e '
+            const r = require("./release.json");
+            const names = r.assets.map((a) => a.name);
+            console.log(names.join("\n"));
+            const need = ["latest.json", ".exe", ".exe.sig", ".msi", ".msi.sig"];
+            const missing = need.filter((n) => !names.some((x) => x === n || x.endsWith(n)));
+            if (missing.length) { console.error("::error::missing release assets: " + missing.join(", ")); process.exit(1); }
+            const latest = r.assets.find((a) => a.name === "latest.json");
+            require("fs").writeFileSync("latest-asset-url.txt", latest.url);
+          '
+          gh api -H "Accept: application/octet-stream" "$(cat latest-asset-url.txt)" > latest.json
+          node -e '
+            const j = require("./latest.json");
+            const want = process.env.VERSION;
+            const got = String(j.version).replace(/^v/, "");
+            if (got !== want) { console.error(`::error::latest.json has version ${j.version}, expected ${want}`); process.exit(1); }
+            const win = Object.entries(j.platforms || {}).filter(([k]) => k.startsWith("windows-x86_64"));
+            if (!win.length || win.some(([, p]) => !p.signature || !p.url)) { console.error("::error::latest.json has no signed windows-x86_64 entry"); process.exit(1); }
+            console.log(JSON.stringify(j, null, 2));
+          '
+          gh api -X PATCH "repos/${REPO}/releases/${RELEASE_ID}" -F draft=false -f make_latest=true > /dev/null
+          echo "Published client-v${VERSION}" >> "$GITHUB_STEP_SUMMARY"

@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\TelemetryController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Internal\EventsController as InternalEventsController;
 use App\Http\Controllers\Api\V1\Student\RealtimeController;
+use App\Http\Middleware\RequireClientVersion;
 use App\Http\Middleware\VerifyInternalSignature;
 
 /*
@@ -48,7 +49,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/logout', [\App\Http\Controllers\Api\V1\Auth\AuthController::class, 'logout']);
 
         // Student Portal & Exam Taking Flow
-        Route::prefix('student')->group(function () {
+        Route::prefix('student')->middleware(RequireClientVersion::class)->group(function () {
             // Dashboard
             Route::get('/dashboard', [\App\Http\Controllers\Api\V1\Student\DashboardController::class, 'index']);
 
