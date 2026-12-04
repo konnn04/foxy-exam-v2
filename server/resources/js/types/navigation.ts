@@ -20,6 +20,7 @@ export type NavTab =
   | 'leads'
   | 'health'
   | 'system-ai'
+  | 'ai-tuning'
   | 'credits'
   | 'audit'
   | 'announcements'

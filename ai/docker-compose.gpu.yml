@@ -16,6 +16,7 @@ services:
       context: ./object-service
       args:
         GPU: "1"
+        YOLO: ${AI_YOLO:-0}
     environment:
       AI_DEVICE: ${AI_DEVICE:-auto}
     gpus: all

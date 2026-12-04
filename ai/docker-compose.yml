@@ -15,7 +15,10 @@ services:
       - ai_models:/models
 
   object-service:
-    build: ./object-service
+    build:
+      context: ./object-service
+      args:
+        YOLO: ${AI_YOLO:-0}
     container_name: foxy-object-service
     restart: unless-stopped
     mem_limit: ${AI_OBJECT_MEM:-3g}
@@ -25,6 +28,8 @@ services:
       AI_TOKEN: ${AI_TOKEN:-}
       OMP_NUM_THREADS: ${AI_THREADS:-2}
       PROHIBITED_LABELS: ${PROHIBITED_LABELS:-cell phone,laptop,book,remote,tv}
+      OBJECT_MODEL: ${OBJECT_MODEL:-ssdlite320_mobilenet_v3_large}
+      OBJECT_MAX_LOADED: ${OBJECT_MAX_LOADED:-2}
     volumes:
       - ai_models:/models
 
@@ -49,6 +54,7 @@ services:
       AI_OBJECT_URL: http://object-service:8091
       AI_TOKEN: ${AI_TOKEN:-}
       AGENT_FPS: ${AGENT_FPS:-1}
+      AGENT_FACE_FPS: ${AGENT_FACE_FPS:-0.5}
 
 volumes:
   ai_models:

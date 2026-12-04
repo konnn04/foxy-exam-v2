@@ -85,6 +85,7 @@ function navFor(can: Capabilities, isPlatform: boolean, pending: number, newLead
         items: [
           { id: 'health', label: 'Tình trạng hệ thống', icon: HeartPulse, href: '/admin/platform/health' },
           { id: 'system-ai', label: 'AI hệ thống', icon: Sparkles, href: '/admin/platform/ai' },
+          { id: 'ai-tuning', label: 'Cấu hình AI & media', icon: SlidersHorizontal, href: '/admin/platform/ai-tuning' },
           { id: 'audit', label: 'Lịch sử thao tác', icon: ScrollText, href: '/admin/audit-log' },
           { id: 'site', label: 'Nội dung trang web', icon: Globe, href: '/admin/site' },
         ],

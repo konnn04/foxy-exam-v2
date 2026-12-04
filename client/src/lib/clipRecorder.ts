@@ -1,4 +1,5 @@
 import { getLobbyMedia } from "./lobbyMedia";
+import { clipProfile } from "./media";
 
 /**
  * Short clips around a violation, recorded by the candidate machine itself (light: no server-side video work).
@@ -14,12 +15,6 @@ const MIN_PRE_MS = 4_000;
 const MIN_GAP_MS = 15_000;
 
 type Source = "camera" | "screen";
-
-const PROFILE: Record<Source, MediaTrackConstraints> = {
-  camera: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 10, max: 15 } },
-  screen: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 5, max: 8 } },
-};
-const BITRATE: Record<Source, number> = { camera: 300_000, screen: 450_000 };
 
 function mime(): string {
   for (const m of ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm"]) if (MediaRecorder.isTypeSupported(m)) return m;
@@ -82,9 +77,10 @@ class Lane {
       }
       try {
         const clone = new MediaStream(stream.getVideoTracks().map((t) => t.clone()));
-        clone.getVideoTracks().forEach((t) => void t.applyConstraints(PROFILE[this.source]).catch(() => undefined));
+        const profile = clipProfile(this.source);
+        clone.getVideoTracks().forEach((t) => void t.applyConstraints(profile.constraints).catch(() => undefined));
         const type = mime();
-        const rec = new MediaRecorder(clone, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: BITRATE[this.source] });
+        const rec = new MediaRecorder(clone, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: profile.bitrate });
         s.chunks = [];
         s.clone = clone;
         s.rec = rec;

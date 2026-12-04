@@ -26,27 +26,27 @@ class Window:
 
 
 class ObjectRule:
-    """A prohibited object must show up in 2 of the last 3 one-second frames (a single glitchy frame is not evidence)."""
+    """A prohibited object must show up in `need` of the last `size` analysed frames (default 2 of 3: a single glitchy frame is not evidence)."""
 
-    def __init__(self, cooldown: float = 60.0):
-        self.cooldown = cooldown
+    def __init__(self, cooldown: float = 60.0, size: int = 3, need: int = 2):
+        self.cooldown, self.size, self.need = cooldown, size, need
         self.windows: dict[str, Window] = {}
 
     def update(self, labels: set[str], now: float) -> list[str]:
         fired: list[str] = []
         for label in labels | set(self.windows):
-            w = self.windows.setdefault(label, Window(size=3, need=2, cooldown=self.cooldown))
+            w = self.windows.setdefault(label, Window(size=self.size, need=self.need, cooldown=self.cooldown))
             if w.push(label in labels, now):
                 fired.append(label)
         return sorted(fired)
 
 
 class IdentityRule:
-    """A different face must be seen in 3 of the last 5 frames that contain exactly one face."""
+    """A different face must be seen in `need` of the last `size` frames that contain exactly one face (default 3 of 5)."""
 
-    def __init__(self, threshold: float = 0.35, cooldown: float = 120.0):
+    def __init__(self, threshold: float = 0.35, cooldown: float = 120.0, size: int = 5, need: int = 3):
         self.threshold = threshold
-        self.window = Window(size=5, need=3, cooldown=cooldown)
+        self.window = Window(size=size, need=need, cooldown=cooldown)
 
     def update(self, similarity: float | None, now: float) -> bool:
         if similarity is None:  # no face / several faces: the on-device checks report those, nothing to judge here
@@ -55,10 +55,10 @@ class IdentityRule:
 
 
 class MultiPersonRule:
-    """Fires when >1 person is detected in 2 of the last 3 frames."""
+    """Fires when >1 person is detected in `need` of the last `size` frames (default 2 of 3)."""
 
-    def __init__(self, cooldown: float = 60.0):
-        self.window = Window(size=3, need=2, cooldown=cooldown)
+    def __init__(self, cooldown: float = 60.0, size: int = 3, need: int = 2):
+        self.window = Window(size=size, need=need, cooldown=cooldown)
 
     def update(self, person_count: int, now: float) -> bool:
         return self.window.push(person_count > 1, now)

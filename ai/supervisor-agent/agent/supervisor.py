@@ -39,7 +39,7 @@ def watched_room(name: str) -> bool:
 
 
 class RoomSession:
-    """The agent inside one room: hidden, subscribed only to camera video, one 1 fps worker per watched track."""
+    """The agent inside one room: hidden, subscribed only to camera video, one sampling worker per watched track."""
 
     def __init__(self, sup: "Supervisor", name: str):
         self.sup, self.name = sup, name
@@ -119,11 +119,13 @@ class RoomSession:
             ts.cancel()
 
     async def _watch_screen(self, track: rtc.Track, attempt_id: int) -> None:
-        """Samples 0.2 fps of the candidate's screen share so violations can bundle a screen snapshot."""
-        throttle = Throttle(0.2)
+        """Samples the candidate's screen share (`screen_fps`, default 0.2) so violations can bundle a screen snapshot."""
+        settings = self.sup.pipeline.settings
+        throttle = Throttle(settings().screen_fps)
         stream = rtc.VideoStream(track, capacity=1, format=rtc.VideoBufferType.RGB24)
         try:
             async for ev in stream:
+                throttle.set_fps(settings().screen_fps)
                 if not throttle.allow(time.monotonic()):
                     continue
                 f = ev.frame
@@ -136,11 +138,14 @@ class RoomSession:
         key, source, args = target
         core: Core = self.sup.core
         resolve = (lambda: core.attempt(args[1])) if args[0] == "attempt" else (lambda: core.lookup(args[1], args[2]))
-        throttle = Throttle(self.sup.cfg.fps)
+        settings = self.sup.pipeline.settings
+        rate = (lambda: settings().phone_fps) if source == "phone" else (lambda: settings().camera_fps)
+        throttle = Throttle(rate())
         stream = rtc.VideoStream(track, capacity=1, format=rtc.VideoBufferType.RGB24)
         try:
             first = True
             async for ev in stream:
+                throttle.set_fps(rate())
                 self.last_frame[identity] = time.monotonic()
                 if first:
                     first = False

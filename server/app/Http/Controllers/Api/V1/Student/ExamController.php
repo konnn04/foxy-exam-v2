@@ -64,6 +64,7 @@ class ExamController extends Controller
                 'monitoring_config' => $exam->monitoring_config,
                 'ai_service' => $aiCheck,
                 'can_start' => $aiCheck['available'],
+                'media' => \App\Support\AiTuning::clientMedia(),
                 'course' => [
                     'id' => $exam->course?->id,
                     'name' => $exam->course?->name,

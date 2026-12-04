@@ -74,6 +74,7 @@ class RealtimeController extends Controller
                     'allowed_content_types' => ['image/jpeg', 'image/png', 'image/webp', 'video/webm', 'video/mp4'],
                 ],
                 'livekit' => $this->realtime->liveKitToken($attempt, $ttl),
+                'media' => \App\Support\AiTuning::clientMedia(),
             ],
         ]);
     }

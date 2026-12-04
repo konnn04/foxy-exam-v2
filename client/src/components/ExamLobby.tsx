@@ -8,7 +8,7 @@ import { envCheck, isElevated, isVirtualCamera, virtualCameraNames, type EnvChec
 import QRCode from "qrcode";
 import { activeBypasses, bypass, IS_DEV } from "../lib/dev";
 import { clearPendingExam, getLobbyMedia, releaseLobbyMedia, setLobbyMedia, type PendingExam } from "../lib/lobbyMedia";
-import { explain, failureText, hasWebRTC, listCameras, micMeter, openCamera, openMic, openScreen, setPreferredCamera, getPreferredCamera, stopStream, type CameraInfo } from "../lib/media";
+import { explain, failureText, hasWebRTC, listCameras, micMeter, openCamera, openMic, openScreen, setMediaProfile, setPreferredCamera, getPreferredCamera, stopStream, type CameraInfo } from "../lib/media";
 import { FaceMonitor } from "../lib/vision";
 import { clearOverlay, drawFaceOverlay } from "../lib/faceOverlay";
 import { frontalHint, isFrontal, LivenessChallenge, livenessText, type FrameReading } from "../lib/vision-core";
@@ -357,6 +357,7 @@ export default function ExamLobby({
     try {
       d = (await getExam(pending.id)).data;
       setDetail(d);
+      setMediaProfile(d.media);
       const now = Date.now();
       if (d.start_time && now < new Date(d.start_time).getTime()) set("exam", { level: "fail", detail: t("lobby.exam.notOpen", { at: formatDateTime(d.start_time) }) });
       else if (d.end_time && now > new Date(d.end_time).getTime()) set("exam", { level: "fail", detail: t("lobby.exam.closed") });

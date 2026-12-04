@@ -138,6 +138,40 @@ class AiService
         return static::call('ai_objects', '/v1/detect', ['frame' => $frame], ['min_score' => $minScore]);
     }
 
+    /** The object service's /health (device, loaded / available models); null when it is not configured or not answering. */
+    public static function objectHealth(): ?array
+    {
+        $base = rtrim((string) config('services.ai_objects.url'), '/');
+        if ($base === '') {
+            return null;
+        }
+        try {
+            $res = Http::timeout((float) config('services.ai_worker.timeout', 2.0))->get("{$base}/health");
+
+            return $res->successful() && is_array($res->json()) ? $res->json() : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Makes `model` the object service's default and loads it now, after the response (weights may download first). */
+    public static function warmObjectModel(string $model): void
+    {
+        $base = rtrim((string) config('services.ai_objects.url'), '/');
+        if ($base === '') {
+            return;
+        }
+        \Illuminate\Support\defer(function () use ($base, $model) {
+            try {
+                Http::connectTimeout(2)->timeout(120)->acceptJson()
+                    ->withHeaders(array_filter(['X-AI-Token' => (string) config('services.ai_objects.token')]))
+                    ->post($base . '/v1/model', ['model' => $model, 'preload' => true]);
+            } catch (Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('object model warm-up failed', ['model' => $model, 'error' => $e->getMessage()]);
+            }
+        });
+    }
+
     /**
      * Lấy chuỗi trạng thái chi tiết của máy chủ AI ('ONLINE', 'OFFLINE', 'UNCONFIGURED').
      */

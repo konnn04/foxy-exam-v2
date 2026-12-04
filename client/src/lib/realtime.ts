@@ -1,4 +1,5 @@
 import { ApiError, getRealtimeSession, type RealtimeSession } from "./api";
+import { setMediaProfile } from "./media";
 import { bypass } from "./dev";
 
 /**
@@ -134,6 +135,7 @@ export class RealtimeClient {
     try {
       const res = await getRealtimeSession(this.attemptId);
       this.session = res.data;
+      if (res.data.media) setMediaProfile(res.data.media);
       this.nextFlushMs = res.data.ingest.flush_interval_ms || 1000;
       this.handlers.onSession?.(res.data);
       return true;

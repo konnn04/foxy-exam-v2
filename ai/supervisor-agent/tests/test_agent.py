@@ -11,6 +11,7 @@ from agent.config import Config
 from agent.frames import Throttle, annotate_boxes, to_jpeg
 from agent.pipeline import Pipeline
 from agent.rules import IdentityRule, MultiPersonRule, ObjectRule, PhoneDriftRule
+from agent.settings import AgentSettings
 from agent.signing import SIGNATURE, TIMESTAMP, sign
 from agent.supervisor import classify, watched_room
 
@@ -146,10 +147,13 @@ class FakeAI:
         return self.embeddings.pop(0) if self.embeddings else (1, np.asarray([1.0, 0.0]))
 
 
-def pipeline(**o):
+EVERY_FRAME = AgentSettings(face_fps=1.0, object_fps=1.0, phone_fps=1.0)  # these tests feed one frame per second
+
+
+def pipeline(settings: AgentSettings = EVERY_FRAME, **o):
     core, ai = FakeCore(), FakeAI()
     clock = [0.0]
-    p = Pipeline(core, ai, clock=lambda: clock[0])  # type: ignore[arg-type]
+    p = Pipeline(core, ai, clock=lambda: clock[0], settings=lambda: settings)  # type: ignore[arg-type]
     inf = info(**o)
 
     async def resolve():
