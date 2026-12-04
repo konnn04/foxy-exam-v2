@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Organization;
+use App\Support\SystemAi;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -10,10 +11,15 @@ use RuntimeException;
 /**
  * Turns study material (text, or a PDF / image for Gemini, which reads it with its own OCR) into DRAFT questions in the
  * exact payload format of POST /admin/question-sets/{id}/classical-questions. Nothing is saved here: the lecturer reviews
- * the drafts first. The organization brings its own API key (Cài đặt tổ chức → Trợ lý AI).
+ * the drafts first. The organization's own key (Cài đặt tổ chức → Trợ lý AI) is free; without one the platform's system AI
+ * is used when the platform allows it, at the cost of AI credits (docs/SYSTEM_GUIDE.md, "Tín dụng (credit) và AI hệ thống").
  */
 class QuestionGenerator
 {
+    public function __construct(private CreditService $credits)
+    {
+    }
+
     public const PROVIDERS = [
         'gemini' => ['label' => 'Google Gemini', 'model' => 'gemini-2.5-flash', 'files' => true],
         'deepseek' => ['label' => 'DeepSeek', 'model' => 'deepseek-chat', 'files' => false],
@@ -52,21 +58,85 @@ class QuestionGenerator
     }
 
     /**
-     * The instructions every provider receives. Kept in one place so the manual "copy the prompt" mode and the API mode
-     * produce the same JSON.
+     * Which key a request of this organization would use: its own (free) or the platform's (AI credits).
      *
-     * @param  array{count:int,kinds:array<int,string>,difficulty:string,language:string,points:float,instructions:?string}  $o
+     * @return array{source:string,provider:string,model:string,key:string}
+     */
+    public function resolve(Organization $org): array
+    {
+        $own = self::settingsFor($org);
+        $key = self::decryptKey($org->settings['ai']['api_key'] ?? null);
+        if ($own['enabled'] && $key) {
+            return ['source' => 'own', 'provider' => $own['provider'], 'model' => $own['model'] ?: self::PROVIDERS[$own['provider']]['model'], 'key' => $key];
+        }
+        $system = SystemAi::config();
+        if ($system && $this->credits->allowsSystemAi($org)) {
+            return ['source' => 'system', ...$system];
+        }
+
+        throw new RuntimeException($system
+            ? 'Trường chưa bật Trợ lý AI riêng (Cài đặt tổ chức → Trợ lý AI) và AI hệ thống chưa được mở cho đơn vị này. Liên hệ quản trị nền tảng.'
+            : 'Trường chưa bật Trợ lý AI hoặc chưa nhập khoá API (Cài đặt tổ chức → Trợ lý AI).');
+    }
+
+    /** For the UI: where generation would run and what it costs. Never contains a key. */
+    public function availability(Organization $org): array
+    {
+        try {
+            $r = $this->resolve($org);
+        } catch (RuntimeException) {
+            $r = null;
+        }
+
+        return [
+            'source' => $r['source'] ?? null,
+            'provider' => $r['provider'] ?? null,
+            'files' => $r ? self::PROVIDERS[$r['provider']]['files'] : false,
+            'ai_credits' => $this->credits->balance($org, 'ai'),
+            'cost' => ($r['source'] ?? null) === 'system' ? SystemAi::aiCost() : 0,
+        ];
+    }
+
+    /**
+     * The instructions every provider receives. Kept in one place so the manual "copy the prompt" mode and the API mode
+     * produce the same JSON. mode "generate" writes new questions from study material; "extract" copies the questions of
+     * an existing exam paper faithfully. with_meta also asks for a suggested set name / code / subject.
+     *
+     * @param  array{count:int,kinds:array<int,string>,difficulty:string,language:string,points:float,instructions:?string,mode?:string,keep_answers?:bool,with_meta?:bool}  $o
      */
     public static function systemPrompt(array $o): string
     {
         $kinds = implode(', ', $o['kinds']);
         $lang = $o['language'] === 'en' ? 'English' : 'Vietnamese (tiếng Việt có dấu)';
-        $difficulty = $o['difficulty'] === 'mixed'
-            ? 'a balanced mix: about 30% EASY, 40% MEDIUM, 20% HARD, 10% EXPERT'
-            : "all {$o['difficulty']}";
         $extra = trim((string) ($o['instructions'] ?? ''));
+        $extract = ($o['mode'] ?? 'generate') === 'extract';
 
-        return <<<PROMPT
+        if ($extract) {
+            $count = (int) $o['count'] > 0 ? "Take at most the first {$o['count']} questions, in the order of the document." : 'Take every question of the document, in order.';
+            $difficulty = $o['difficulty'] === 'mixed' ? 'Estimate the difficulty of each question.' : "Mark every question {$o['difficulty']}.";
+            $answers = ($o['keep_answers'] ?? true)
+                ? 'If the document has an answer key (marked options, a key table, bold or underlined answers, "Đáp án"), use it exactly. Only when a question has no key, solve it yourself.'
+                : 'Ignore any answer key in the document and solve every question yourself.';
+            $rules = <<<RULES
+You are digitising an existing exam paper for a university exam system (FoxyExam). Copy the questions that are ALREADY in the document the user provides.
+
+Rules
+- Do not write new questions and do not drop questions that fit an allowed kind. {$count}
+- Keep the wording, numbers, formulas and options exactly as written (fix only obvious OCR errors). Do not translate. Remove the question numbering ("Câu 1.", "1)") and option letters ("A.", "B)") from the text.
+- Allowed question kinds: {$kinds}. Map every question to the closest allowed kind; skip a question only when none fits.
+- {$answers}
+- {$difficulty} Use EASY | MEDIUM | HARD | EXPERT.
+- fill_blank: replace each blank (….., ___) in "content" with [1], [2]… and list the accepted answers of each blank in "blanks".
+- short_answer: "reference" is the expected answer, under 300 characters. essay: "reference" holds the grading guide if the document has one.
+- "explanation": the explanation given in the document, or one short sentence justifying the answer.
+- "topic": a short tag (max 40 characters) naming the chapter or concept.
+- Use plain text. Use LaTeX between $ $ only for formulas. No Markdown headings.
+RULES;
+        } else {
+            $difficulty = $o['difficulty'] === 'mixed'
+                ? 'a balanced mix: about 30% EASY, 40% MEDIUM, 20% HARD, 10% EXPERT'
+                : "all {$o['difficulty']}";
+            $rules = <<<RULES
 You are an assessment designer for a university exam system (FoxyExam). Write exam questions ONLY from the source material the user provides.
 
 Rules
@@ -81,11 +151,21 @@ Rules
 - "explanation" is one or two sentences that justify the answer, shown to candidates after the exam.
 - "topic" is a short tag (max 40 characters) naming the chapter or concept.
 - Use plain text. Use LaTeX between $ $ only for formulas. No Markdown headings.
+RULES;
+        }
+
+        $meta = ($o['with_meta'] ?? false)
+            ? "  \"set\": {\"name\": \"suggested name of the question set\", \"code\": \"SHORT-CODE (A-Z, 0-9, -; max 20)\", \"subject\": \"subject / course name\"},\n"
+            : '';
+        $metaRule = $meta ? "\n\"set\" describes the whole paper: a name a lecturer would recognise ({$lang}), a short code and the subject." : '';
+
+        return <<<PROMPT
+{$rules}
 {$extra}
 
 Output: a single JSON object, no prose, no code fences, matching exactly:
 {
-  "questions": [
+{$meta}  "questions": [
     {
       "kind": "single_choice | multiple_choice | true_false | fill_blank | short_answer | essay",
       "content": "question text",
@@ -99,36 +179,72 @@ Output: a single JSON object, no prose, no code fences, matching exactly:
     }
   ]
 }
-Only include the fields that apply to the kind ("options" for choice kinds, "is_true" for true_false, "blanks" for fill_blank, "reference" for short_answer and essay).
+Only include the fields that apply to the kind ("options" for choice kinds, "is_true" for true_false, "blanks" for fill_blank, "reference" for short_answer and essay).{$metaRule}
 PROMPT;
     }
 
     /**
+     * Resolves the key, charges the system AI's credit before the call and gives it back when the call or its result
+     * fails, so a credit is only spent on a batch that produced usable questions.
+     *
      * @param  array{count:int,kinds:array<int,string>,difficulty:string,language:string,points:float,instructions:?string}  $o
      * @param  array{mime:string,data:string}|null  $file  raw bytes, Gemini only
-     * @return array{questions: list<array<string,mixed>>, rejected: list<string>, model: string}
+     * @return array{questions: list<array<string,mixed>>, rejected: list<string>, set: ?array, model: string, source: string, charged: int}
      */
-    public function generate(Organization $org, array $o, string $text, ?array $file = null): array
+    public function generate(Organization $org, array $o, string $text, ?array $file = null, string $ref = 'ai'): array
     {
-        $cfg = self::settingsFor($org);
-        $ai = $org->settings['ai'] ?? [];
-        $key = self::decryptKey($ai['api_key'] ?? null);
-        if (!$cfg['enabled'] || !$key) {
-            throw new RuntimeException('Trường chưa bật Trợ lý AI hoặc chưa nhập khoá API (Cài đặt tổ chức → Trợ lý AI).');
-        }
+        $cfg = $this->resolve($org);
         if ($file && !self::PROVIDERS[$cfg['provider']]['files']) {
             throw new RuntimeException('DeepSeek chỉ nhận văn bản. Hãy dùng tệp Word / PDF có chữ, hoặc chuyển sang Gemini để đọc PDF scan và ảnh.');
         }
 
+        $usage = $cfg['source'] === 'system' ? $this->credits->consume($org, 'ai', SystemAi::aiCost(), $ref, 'AI hệ thống (' . $cfg['model'] . ')') : null;
+        try {
+            $result = $this->call($cfg, $o, $text, $file);
+            if (!$result['questions']) {
+                throw new RuntimeException($result['rejected']
+                    ? 'Không có câu nào dùng được. ' . $result['rejected'][0]
+                    : 'AI không trả về câu hỏi nào. Thử lại với tài liệu dài hơn hoặc bớt yêu cầu.');
+            }
+        } catch (\Throwable $e) {
+            if ($usage) {
+                $this->credits->refund($usage, 'Hoàn credit: AI không tạo được câu hỏi');
+            }
+            throw $e;
+        }
+
+        return [...$result, 'source' => $cfg['source'], 'charged' => $usage ? -$usage->delta : 0];
+    }
+
+    /**
+     * One provider call with an explicit config (no credits): connection tests and generate().
+     *
+     * @param  array{provider:string,model:string,key:string}  $cfg
+     */
+    public function call(array $cfg, array $o, string $text, ?array $file = null): array
+    {
         $model = $cfg['model'] ?: self::PROVIDERS[$cfg['provider']]['model'];
         $system = self::systemPrompt($o);
-        $user = "Source material:\n\"\"\"\n" . mb_substr($text, 0, self::MAX_SOURCE_CHARS) . "\n\"\"\"";
+        $label = ($o['mode'] ?? 'generate') === 'extract' ? 'Exam paper' : 'Source material';
+        $user = "{$label}:\n\"\"\"\n" . mb_substr($text, 0, self::MAX_SOURCE_CHARS) . "\n\"\"\"";
 
         $raw = $cfg['provider'] === 'deepseek'
-            ? $this->deepseek($key, $model, $system, $user)
-            : $this->gemini($key, $model, $system, $user, $file);
+            ? $this->deepseek($cfg['key'], $model, $system, $user)
+            : $this->gemini($cfg['key'], $model, $system, $user, $file);
 
         return [...self::normalize($raw, (float) $o['points']), 'model' => $model];
+    }
+
+    /** The organization's own key only (Cài đặt tổ chức → Kiểm tra kết nối): never falls back to the system AI. */
+    public function ownConfig(Organization $org): array
+    {
+        $own = self::settingsFor($org);
+        $key = self::decryptKey($org->settings['ai']['api_key'] ?? null);
+        if (!$own['enabled'] || !$key) {
+            throw new RuntimeException('Trường chưa bật Trợ lý AI hoặc chưa nhập khoá API (Cài đặt tổ chức → Trợ lý AI).');
+        }
+
+        return ['provider' => $own['provider'], 'model' => $own['model'], 'key' => $key];
     }
 
     private function deepseek(string $key, string $model, string $system, string $user): string
@@ -181,7 +297,7 @@ PROMPT;
      * Converts the model's JSON (or JSON pasted by the lecturer from any chatbot) into question payloads.
      * Anything that would not pass ClassicalQuestionWriter is dropped with a reason instead of failing the whole batch.
      *
-     * @return array{questions: list<array<string,mixed>>, rejected: list<string>}
+     * @return array{questions: list<array<string,mixed>>, rejected: list<string>, set: ?array{name:string,code:string,subject:string}}
      */
     public static function normalize(string $raw, float $points = 1.0): array
     {
@@ -266,6 +382,12 @@ PROMPT;
             }
         }
 
-        return ['questions' => $out, 'rejected' => $rejected];
+        $set = is_array($data['set'] ?? null) ? [
+            'name' => $str($data['set']['name'] ?? '', 255),
+            'code' => mb_substr(trim(preg_replace('/[^A-Z0-9_\-]+/', '-', strtoupper(\Illuminate\Support\Str::ascii($str($data['set']['code'] ?? '', 60)))) ?? '', '-'), 0, 50),
+            'subject' => $str($data['set']['subject'] ?? '', 120),
+        ] : null;
+
+        return ['questions' => $out, 'rejected' => $rejected, 'set' => $set];
     }
 }

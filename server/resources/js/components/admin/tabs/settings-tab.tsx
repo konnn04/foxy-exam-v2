@@ -229,7 +229,7 @@ function AiPanel() {
             <Sparkles className="size-4 text-brand-fg" /> Trợ lý AI soạn đề
           </span>
         }
-        desc="Giảng viên tải giáo trình hoặc đề cũ lên, AI soạn câu hỏi nháp để duyệt. Trường dùng khoá API của mình; chi phí tính theo tài khoản của nhà cung cấp."
+        desc="Giảng viên tải giáo trình hoặc đề cũ lên, AI soạn câu hỏi nháp để duyệt. Khoá API của trường không tốn credit (chi phí tính theo tài khoản nhà cung cấp). Khi tắt hoặc chưa có khoá, AI hệ thống của nền tảng được dùng nếu được mở cho đơn vị và trừ credit AI."
         actions={
           <div className="flex items-center gap-2 text-[13px]">
             <span className="text-muted-foreground">{enabled ? 'Đang bật' : 'Đang tắt'}</span>
