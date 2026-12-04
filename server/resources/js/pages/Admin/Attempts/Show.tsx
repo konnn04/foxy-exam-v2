@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Ban, BarChart3, Check, ChevronDown, CircleCheck, Code, Copy, EllipsisVertical, ExternalLink, FileCheck2, Globe, Link2Off, RotateCcw, Share2, ShieldAlert, ShieldCheck, Trash2, Undo2, UserCheck, X } from 'lucide-react';
+import { Ban, BarChart3, Check, ChevronDown, CircleCheck, Code, Copy, EllipsisVertical, ExternalLink, FileCheck2, Globe, Link2Off, Lock, RotateCcw, Share2, ShieldAlert, ShieldCheck, Trash2, Undo2, UserCheck, X } from 'lucide-react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { type TeamItem } from '@/components/team-switcher';
 import { FxButton, Modal, PageHeader, Panel, Pill } from '@/components/foxy/ui';
@@ -20,6 +20,7 @@ import {
 } from '@/components/foxy/domain';
 import { SessionMedia } from '@/components/foxy/session-media';
 import { AttemptTools } from '@/components/foxy/attempt-tools';
+import { aiLockText, type AiLock } from '@/components/foxy/exam-form';
 import { useLiveRoom } from '@/hooks/use-live-room';
 import { useMore } from '@/hooks/use-more';
 import { useDialog } from '@/components/foxy/dialogs';
@@ -510,6 +511,13 @@ export default function AttemptShow({ user, teams, attempt, violations, typing, 
             config={attempt.exam.monitoring_config}
             refreshKey={`${signature}:${violations.length}`}
           />
+
+          {running && aiLockText(attempt.device_info?.ai_lock as AiLock | undefined) && (
+            <div className="flex items-center gap-2 rounded-[10px] border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-[13px] font-medium text-danger-fg">
+              <Lock className="size-4 shrink-0" />
+              {aiLockText(attempt.device_info?.ai_lock as AiLock | undefined)}
+            </div>
+          )}
 
           <DevicePanel info={attempt.device_info} shared={attempt.shared_device_with ?? []} prechecks={attempt.prechecks ?? []} />
 

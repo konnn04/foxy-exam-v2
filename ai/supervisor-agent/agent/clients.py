@@ -24,6 +24,8 @@ class AttemptInfo:
     has_reference: bool
     # classes this exam treats as prohibited; empty = whatever the object service flags by default
     prohibited_labels: tuple[str, ...] = ()
+    # lock the paper while a prohibited object is in view (cores without the option: on)
+    object_lock: bool = True
 
     @staticmethod
     def parse(d: dict) -> "AttemptInfo":
@@ -33,6 +35,7 @@ class AttemptInfo:
             running=bool(d.get("running")), ai_objects=bool(c.get("ai_objects")), ai_identity=bool(c.get("ai_identity")),
             extra_camera_objects=bool(c.get("extra_camera_objects")), has_reference=bool(d.get("has_reference")),
             prohibited_labels=tuple(str(x) for x in (c.get("prohibited_labels") or ())),
+            object_lock=bool(c.get("ai_object_lock", True)),
         )
 
 
@@ -73,6 +76,15 @@ class Core:
             headers={**self._signed(jpeg), "Content-Type": "image/jpeg"},
         )
         return r.json().get("evidence_id") if r.status_code == 200 else None
+
+    async def object_lock(self, info: AttemptInfo, locked: bool, labels: list[str], source: str) -> bool:
+        """Tells the core a prohibited object is in view (or gone) so it locks (or unlocks) the candidate's paper."""
+        body = json.dumps({"locked": locked, "labels": labels, "source": source}).encode()
+        r = await self.http.post(
+            f"{self.cfg.core_url}/api/internal/v1/agent/attempts/{info.attempt_id}/object-lock",
+            content=body, headers={**self._signed(body), "Content-Type": "application/json", "Accept": "application/json"},
+        )
+        return r.status_code == 200
 
     async def violation(self, info: AttemptInfo, vtype: str, severity: str, details: dict, evidence_id: str | None, now: float) -> bool:
         occurred = datetime.fromtimestamp(now, tz=timezone.utc).isoformat()

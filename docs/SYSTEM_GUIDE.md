@@ -247,6 +247,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Nói chuyện | YAMNet (MediaPipe Audio) trên máy: điểm "giọng nói" ≥ 0,5 ở 3/5 cửa sổ ~1 s; âm thanh không rời máy | `SPEECH_DETECTED` (khi bật micro) |
 | Người khác thi hộ | Agent AI so khuôn mặt với ảnh đăng ký và mọi góc của bộ đăng ký bằng điện thoại, lấy góc giống nhất: lệch ở 3/5 khung hình (cosine < 0,35) | `FACE_MISMATCH` (cần bật xác thực danh tính) |
 | Điện thoại, sách, laptop khác trong khung hình | Agent AI phát hiện vật thể: cùng một vật xuất hiện 2/3 khung | `PROHIBITED_DEVICE` (CRITICAL) |
+| Để vật cấm trong khung hình (camera chính hoặc camera phụ) | Khi `ai_object_lock` bật (mặc định khi có nhận diện vật cấm): agent báo `POST /api/internal/v1/agent/attempts/{id}/object-lock` khi vật xuất hiện (2/3 khung) và khi vật biến mất (3 khung liền không thấy, hoặc 5 s); core gửi lệnh `AI_LOCK` / `AI_UNLOCK`. App che bài bằng lớp đặc, đồng hồ vẫn chạy, không nhập được; agent gửi lại `AI_LOCK` mỗi 15 s, quá 45 s không nhận thì app tự mở. Giám thị thấy "Đang khoá: phát hiện vật cấm" trên ô thí sinh (`device_info.ai_lock`) | Che bài, không thêm vi phạm (vẫn một `PROHIBITED_DEVICE` mỗi lượt) |
 
 ### 5.4 Camera phụ (điện thoại)
 
@@ -286,7 +287,7 @@ Cấu hình nằm ở `exams.monitoring_config`. Mặc định của trường n
 |---|---|
 | `ai_face_check` (camera + MediaPipe) | `ai_identity` (xác thực danh tính, cần dịch vụ khuôn mặt), `ai_objects` (vật cấm, cần dịch vụ vật thể) |
 | `extra_camera` = `optional`/`required` | `extra_camera_objects` (vật cấm qua điện thoại), `extra_camera_spot_check` (kiểm tra ngẫu nhiên) |
-| `ai_objects` hoặc `extra_camera_objects` | `prohibited_labels` (chọn trong: cell phone, laptop, book, remote, tv, keyboard, mouse, backpack, handbag, scissors) |
+| `ai_objects` hoặc `extra_camera_objects` | `prohibited_labels` (chọn trong: cell phone, laptop, book, remote, tv, keyboard, mouse, backpack, handbag, scissors), `ai_object_lock` (khoá bài khi thấy vật cấm; thiếu khoá = bật) |
 | `ai_face_check` hoặc `require_screen` | `violation_clips` (quay clip quanh vi phạm) |
 
 Form trên trang quản trị khoá và tắt tuỳ chọn phụ theo đúng quy tắc này. Máy chủ chuẩn hoá lại khi lưu, nên dữ liệu luôn nhất quán.
@@ -306,6 +307,7 @@ Form trên trang quản trị khoá và tắt tuỳ chọn phụ theo đúng quy
 | `ai_objects` | tắt | Phát hiện vật cấm trên camera chính |
 | `extra_camera` | `off` | Camera phụ điện thoại: tắt / tuỳ chọn / bắt buộc |
 | `extra_camera_objects`, `extra_camera_spot_check` | tắt | Vật cấm qua điện thoại, kiểm tra ngẫu nhiên |
+| `ai_object_lock` | bật (khi có nhận diện vật cấm) | Che bài trong lúc AI còn thấy vật cấm, tự mở khi vật được cất |
 | `require_mic` | tắt | Bắt buộc micro, bật phát hiện tiếng nói |
 | `require_screen` | tắt | Bắt buộc chia sẻ màn hình |
 | `prevent_paste` | bật | Chặn sao chép/dán |
@@ -333,7 +335,7 @@ Form trên trang quản trị khoá và tắt tuỳ chọn phụ theo đúng quy
 4. Core lưu idempotent theo `client_event_id`, cộng điểm rủi ro và nối chuỗi băm.
 5. `hub` đẩy thay đổi lên màn giám sát trong khoảng 1 giây.
 
-Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC.
+Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC. Riêng vật cấm, ngoài vi phạm agent còn báo trạng thái "đang thấy / hết thấy" (`object-lock`) để core khoá và mở bài qua lệnh `AI_LOCK` / `AI_UNLOCK`; việc khoá không tạo thêm vi phạm, app chỉ ghi log.
 
 ### 7.2 Danh mục, duyệt và điểm rủi ro
 
@@ -365,6 +367,7 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC.
 - **Lệnh cho thí sinh:**
   - `WARN`: banner nhắc nhở, kèm tin nhắn chat.
   - `PAUSE` / `RESUME`: che hoặc mở bài.
+  - `AI_LOCK` / `AI_UNLOCK`: chỉ core gửi theo báo của agent AI (vật cấm trong khung hình); ô thí sinh hiện "Đang khoá: phát hiện vật cấm".
   - Xin danh sách tiến trình, tắt một tiến trình.
   - Chat hai chiều.
   - Kết thúc một lượt hoặc cả kỳ thi.

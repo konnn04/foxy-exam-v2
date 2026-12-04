@@ -113,7 +113,7 @@ export const KIND_META: Record<ExamKind, { label: string; desc: string; icon: ty
 };
 
 export type MonLevel = 'none' | 'standard' | 'strict' | 'custom';
-const PROHIBITED_OBJECTS: [string, string][] = [
+export const PROHIBITED_OBJECTS: [string, string][] = [
   ['cell phone', 'Điện thoại'],
   ['laptop', 'Laptop'],
   ['book', 'Sách, tài liệu'],
@@ -126,6 +126,17 @@ const PROHIBITED_OBJECTS: [string, string][] = [
   ['scissors', 'Kéo'],
 ];
 export const PROHIBITED_DEFAULT = ['cell phone', 'laptop', 'book', 'remote', 'tv'];
+
+/** device_info.ai_lock of a running attempt: what the agent sees right now, per camera. */
+export type AiLock = Partial<Record<'camera' | 'phone', { labels: string[]; since: string }>>;
+
+/** "Đang khoá: phát hiện vật cấm (Điện thoại, Sách)" while the agent keeps the candidate's paper locked. */
+export function aiLockText(lock: AiLock | null | undefined): string | null {
+  const labels = [...new Set(Object.values(lock ?? {}).flatMap((l) => l?.labels ?? []))];
+  if (labels.length === 0) return null;
+  const names = labels.map((l) => PROHIBITED_OBJECTS.find(([v]) => v === l)?.[1] ?? l);
+  return `Đang khoá: phát hiện vật cấm (${names.join(', ')})`;
+}
 
 export const DEFAULT_BANNED_APPS_LIST = [
   'obs*',
@@ -198,6 +209,7 @@ export function useExamForm(kind: ExamKind, { courses, questionSets, defaultCour
     ai_objects: pick('ai_objects', false),
     extra_camera_objects: pick('extra_camera_objects', false),
     extra_camera_spot_check: pick('extra_camera_spot_check', false),
+    ai_object_lock: pick('ai_object_lock', true),
     violation_clips: pick('violation_clips', false),
     seal_after_exam: pick('seal_after_exam', false),
     prohibited_labels: pick<string[]>('prohibited_labels', PROHIBITED_DEFAULT),
@@ -702,6 +714,17 @@ export function ExamMonitorStep({ page, state }: { page: ExamFormPageProps; stat
                   );
                 })}
               </div>
+              <ToggleList
+                items={[
+                  {
+                    key: 'object-lock',
+                    label: 'Khoá bài khi thấy vật cấm',
+                    desc: 'Bài làm bị che (đồng hồ vẫn chạy) khi AI thấy vật cấm trong khung hình và tự mở lại vài giây sau khi vật được cất đi.',
+                    checked: form.ai_object_lock,
+                    onChange: (v: boolean) => state.set('ai_object_lock', v),
+                  },
+                ]}
+              />
             </div>
           )}
           <div className="flex flex-col gap-2 border-t border-border py-3.5">

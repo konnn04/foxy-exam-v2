@@ -69,7 +69,7 @@ Response `200`:
   "end": false, "commands": [ {"id":"a1b2","type":"WARN","message":"Quay lại màn hình thi","at":1760000001000} ] }
 ```
 * **Client algorithm**: keep a local queue; drop everything `<= ack_seq`; on network error / `503` keep the queue and retry the *same* events after `Retry-After`; on `429` wait `Retry-After`; on `401` call the session endpoint for a new token. Use `next_flush_ms` as the next interval (the server raises it under load).
-* `commands` are delivered **until acknowledged** with a `cmd_ack` event. Types: `WARN` (show message), `PAUSE`, `RESUME`, `FORCE_END`.
+* `commands` are delivered **until acknowledged** with a `cmd_ack` event, oldest `at` first. Types: `WARN` (show message), `PAUSE`, `RESUME`, `FORCE_END`, `CHAT`; core-only (signed `POST /internal/v1/signal`, never from the hub): `REQ_PROCESSES`, `KILL_PROCESS` (`pid`, `name`), `CLIP` (`violation_type`, `violation_at`), `AI_LOCK` / `AI_UNLOCK` (`source`: `camera`|`phone`, `labels`: ≤ 10 × ≤ 40 chars, required for `AI_LOCK`; `message`). `AI_LOCK` covers the paper while the AI agent sees a prohibited object and is re-sent every ~15 s; the client keeps the newest `at` per source and drops a lock that got no refresh for 45 s.
 * `end: true` (status `ended` / `force_ended`) ⇒ stop the exam UI and show the result screen; the server already closed the attempt.
 * `GET /rt/ingest/v1/time` → `{"server_ts": ms}` for clock sync.
 

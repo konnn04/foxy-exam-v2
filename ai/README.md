@@ -50,6 +50,13 @@ Rules (`agent/rules.py`):
 | `PROHIBITED_DEVICE` | candidate camera (`ai_objects`) and phone camera (`extra_camera_objects`) | the same prohibited label is seen in 2 of the last 3 frames | 60 s per label |
 | `FACE_MISMATCH` | candidate camera (`ai_identity`) | the face differs from the enrolled photo (cosine < 0.35) in 3 of the last 5 single-face frames | 120 s |
 
+Paper lock (`ai_object_lock`, on by default with an object check): besides the violation, the agent tracks whether a
+prohibited object is in view per source (`rules.Presence`): it enters "present" on 2 of 3 frames, leaves on 3 empty frames
+in a row (or 5 s since the last sighting), and drops the lock when the camera sends nothing for 10 s. Each change, and a
+refresh every 15 s while it stays, goes to the core as a signed `POST /api/internal/v1/agent/attempts/{id}/object-lock
+{locked, labels, source}`; the core sends `AI_LOCK` / `AI_UNLOCK` to the app, which covers the paper (clock running) and
+unlocks by itself after 45 s without a refresh.
+
 The enrolled photo comes from the core (`has_reference`); students without one are not judged, and the lobby makes them
 enrol first. Findings are estimates, so they wait for a proctor like every AI violation.
 

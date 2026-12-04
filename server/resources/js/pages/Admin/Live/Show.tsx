@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Activity, Ban, BellRing, Eye, LayoutGrid, List, Megaphone, MessageSquare, PauseCircle, PlayCircle, Radio, Search, Square, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { Activity, Ban, BellRing, Eye, LayoutGrid, List, Lock, Megaphone, MessageSquare, PauseCircle, PlayCircle, Radio, Search, Square, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { type TeamItem } from '@/components/team-switcher';
 import { Dot, EmptyState, FxButton, Modal, PageHeader, Panel, Pill, Segmented, type Tone } from '@/components/foxy/ui';
@@ -12,6 +12,7 @@ import { useLiveVideo, type FeedSource } from '@/hooks/use-live-video';
 import { LiveFeed } from '@/components/foxy/live-feed';
 import { useDialog } from '@/components/foxy/dialogs';
 import { AttemptChat } from '@/components/foxy/attempt-chat';
+import { aiLockText, type AiLock } from '@/components/foxy/exam-form';
 
 interface LiveAttempt {
   id: number;
@@ -30,6 +31,7 @@ interface LiveAttempt {
   ops_per_min: number | null;
   last_activity_at: string | null;
   progress: number[];
+  ai_lock?: AiLock | null;
 }
 
 interface FeedItem {
@@ -191,7 +193,7 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
   // No polling while the hub is connected: tiles and the event feed reload when the hub reports that an attempt
   // changed (status or violation count). Without a hub (realtime off) fall back to a slow refresh.
   const hubSignature = Object.values(rt.rows)
-    .map((r) => `${r.attempt_id}:${r.status}:${r.violations}`)
+    .map((r) => `${r.attempt_id}:${r.status}:${r.violations}:${r.pending_command === 'AI_LOCK' || r.pending_command === 'AI_UNLOCK' ? r.pending_command : ''}`)
     .join('|');
   const firstSignature = useRef(true);
   useEffect(() => {
@@ -408,6 +410,12 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
                         <Dot tone={st.tone} />
                         {st.label}
                       </span>
+                      {aiLockText(s.ai_lock) && (
+                        <span className="absolute inset-x-1.5 bottom-1.5 flex items-center gap-1 truncate rounded bg-destructive/90 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                          <Lock className="size-[11px] shrink-0" />
+                          <span className="truncate">{aiLockText(s.ai_lock)}</span>
+                        </span>
+                      )}
                       {s.violations_count > 0 && (
                         <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded bg-destructive px-1.5 py-0.5 text-[11px] font-bold text-white">
                           <TriangleAlert className="size-[11px]" />
@@ -482,6 +490,11 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
                     <Pill tone={st.tone} size="sm">
                       {st.label}
                     </Pill>
+                    {aiLockText(s.ai_lock) && (
+                      <Pill tone="danger" size="sm">
+                        {aiLockText(s.ai_lock)}
+                      </Pill>
+                    )}
                     {s.violations_count > 0 && (
                       <Pill tone="danger" size="sm">
                         {s.violations_count} vi phạm

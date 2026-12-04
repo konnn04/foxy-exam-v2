@@ -16,6 +16,7 @@ from .supervisor import Supervisor
 
 log = logging.getLogger("agent")
 RECONCILE_EVERY = float(os.getenv("AGENT_RECONCILE_SECONDS", "10"))
+SWEEP_EVERY = 2.0  # how often papers locked by a camera that went silent are checked
 
 
 def create_app(cfg: Config | None = None) -> FastAPI:
@@ -24,7 +25,8 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = cfg or Config.from_env()
     core, ai = Core(cfg), AI(cfg)
-    sup = Supervisor(cfg, core, Pipeline(core, ai))
+    pipeline = Pipeline(core, ai)
+    sup = Supervisor(cfg, core, pipeline)
     receiver = api.WebhookReceiver(api.TokenVerifier(cfg.api_key, cfg.api_secret))
 
     async def reconcile_loop():
@@ -35,11 +37,20 @@ def create_app(cfg: Config | None = None) -> FastAPI:
                 log.exception("reconcile failed")
             await asyncio.sleep(RECONCILE_EVERY)
 
+    async def sweep_loop():
+        while True:
+            await asyncio.sleep(SWEEP_EVERY)
+            try:
+                await pipeline.sweep()
+            except Exception:  # noqa: BLE001
+                log.exception("lock sweep failed")
+
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI):
-        task = asyncio.create_task(reconcile_loop())
+        tasks = [asyncio.create_task(reconcile_loop()), asyncio.create_task(sweep_loop())]
         yield
-        task.cancel()
+        for task in tasks:
+            task.cancel()
         for name in list(sup.rooms):
             await sup.drop(name)
 
