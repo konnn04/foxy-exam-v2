@@ -40,3 +40,6 @@ export function envCheck(fresh = false): Promise<EnvCheck | null> {
   if (fresh || !cached) cached = invoke<EnvCheck>("env_check").catch(() => null);
   return cached;
 }
+
+/** Windows: whether FoxyClient runs as administrator. null on other systems, outside Tauri or on an older native side. */
+export const isElevated = () => invoke<boolean | null>("is_elevated").catch(() => null);

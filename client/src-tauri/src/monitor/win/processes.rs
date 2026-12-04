@@ -1,4 +1,4 @@
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
@@ -40,16 +40,18 @@ pub fn processes() -> Vec<ProcessInfo> {
 
 /// Buộc dừng một tiến trình theo PID (do giám thị yêu cầu từ xa).
 /// Không cho phép tắt tiến trình hệ thống (PID <= 4) hoặc chính FoxyExam.
+/// Errors from a missing right start with `access_denied:` (the lobby tells the candidate to run as administrator).
 pub fn kill_process(pid: u32) -> Result<bool, String> {
     if pid <= 4 || pid == std::process::id() {
         return Err("Không được phép kết thúc tiến trình hệ thống hoặc chính ứng dụng thi.".into());
     }
+    let tag = |e: &windows::core::Error| if e.code() == E_ACCESSDENIED { "access_denied: " } else { "" };
     unsafe {
         let handle = OpenProcess(PROCESS_TERMINATE, false, pid)
-            .map_err(|e| format!("Không mở được tiến trình #{pid}: {e}"))?;
+            .map_err(|e| format!("{}Không mở được tiến trình #{pid}: {e}", tag(&e)))?;
         let res = TerminateProcess(handle, 1);
         let _ = CloseHandle(handle);
         res.map(|_| true)
-            .map_err(|e| format!("Không thể kết thúc tiến trình #{pid}: {e}"))
+            .map_err(|e| format!("{}Không thể kết thúc tiến trình #{pid}: {e}", tag(&e)))
     }
 }

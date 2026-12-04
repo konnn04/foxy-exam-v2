@@ -118,12 +118,11 @@ export function ExamShell({
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">
           <ChatPanel incoming={runtime.chatIn} />
-          <div className={cx("flex min-h-0 flex-1 flex-col transition-[filter] duration-200", runtime.blurred && "pointer-events-none select-none blur-xl")}>{children}</div>
+          <div className={cx("flex min-h-0 flex-1 flex-col", runtime.blurred && "pointer-events-none select-none")} aria-hidden={runtime.blurred || undefined}>{children}</div>
           {runtime.blurred && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-              <div className="flex items-center gap-2 rounded-xl bg-fg/85 px-4 py-2.5 text-sm font-medium text-app shadow-lg">
-                <Eye size={16} /> {t("shell.lookAtScreen")}
-              </div>
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-app">
+              <Eye size={32} className="text-accent" />
+              <p className="text-sm font-medium text-fg">{t("shell.lookAtScreen")}</p>
             </div>
           )}
           {paused && (
@@ -183,7 +182,7 @@ export function ExamShell({
             </Overlay>
           )}
           {runtime.spot && (
-            <div className="absolute inset-0 z-[28] flex items-center justify-center bg-app/80 backdrop-blur-sm">
+            <div className="absolute inset-0 z-[28] flex items-center justify-center bg-app">
               <div className="w-full max-w-sm rounded-2xl border border-accent/40 bg-surface p-6 text-center shadow-2xl">
                 <Smartphone size={30} className="mx-auto text-accent" />
                 <h3 className="mt-3 text-base font-semibold text-fg">{t("shell.spotTitle")}</h3>
@@ -254,7 +253,7 @@ function Chip({ ok, warn, off, label }: { ok: boolean; warn?: boolean; off?: boo
 
 function Overlay({ icon, title, children, z }: { icon: ReactNode; title: string; children: ReactNode; z: number }) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-app/90 backdrop-blur-md" style={{ zIndex: z }}>
+    <div className="absolute inset-0 flex items-center justify-center bg-app" style={{ zIndex: z }}>
       <div className="max-w-md rounded-2xl border border-line bg-surface p-6 text-center text-xs text-muted shadow-xl">
         <div className="flex justify-center">{icon}</div>
         <p className="mt-3 text-sm font-semibold text-fg">{title}</p>
@@ -274,7 +273,7 @@ function ExitDialog({ onStay, onLeave }: { onStay: () => void; onLeave: () => Pr
     return () => window.clearTimeout(t);
   }, [left]);
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
       <div className="w-full max-w-md rounded-2xl border border-danger/40 bg-surface p-6 shadow-2xl">
         <div className="flex items-center gap-2 text-danger">
           <AlertTriangle size={18} />
@@ -438,7 +437,7 @@ export function ConfirmModal({
   busy?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl">
         <h3 className="text-base font-semibold text-fg">{title}</h3>
         <div className="mt-2 text-xs leading-relaxed text-muted">{children}</div>

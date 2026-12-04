@@ -99,6 +99,7 @@ pub fn run() {
             sys::system_info,
             sys::system_load,
             env_check::env_check,
+            env_check::is_elevated,
             runner::runner_toolchains,
             runner::runner_run,
             runner::runner_session_start,
@@ -192,4 +193,20 @@ pub fn run() {
             tauri::RunEvent::Exit => eprintln!("[app] exit"),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    /// One WebView2 environment per app: windows with different browser args fail to open.
+    #[test]
+    fn browser_args_identical_across_windows() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let windows = conf["app"]["windows"].as_array().unwrap();
+        let args: std::collections::BTreeSet<_> = windows.iter().map(|w| w["additionalBrowserArgs"].as_str()).collect();
+        assert_eq!(args.len(), 1, "additionalBrowserArgs differ: {args:?}");
+        let args = args.into_iter().next().unwrap().expect("additionalBrowserArgs missing");
+        // Tauri's defaults are replaced by this value: keep them
+        assert!(args.contains("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"));
+        assert!(args.contains("--autoplay-policy=no-user-gesture-required"));
+    }
 }

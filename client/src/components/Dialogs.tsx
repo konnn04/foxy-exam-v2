@@ -31,7 +31,7 @@ function DialogCard({ d }: { d: DialogRequest }) {
   }, [d.id, left]);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" onMouseDown={() => d.kind === "confirm" && settle(d.id, false)}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4" onMouseDown={() => d.kind === "confirm" && settle(d.id, false)}>
       <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal>
         <div className="flex gap-3">
           <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", t.chip)}>

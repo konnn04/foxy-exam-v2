@@ -4,7 +4,7 @@ import { Badge, Button, cx } from "./ui";
 import { DevPanel } from "./DevPanel";
 import { usePhoneCamera } from "../lib/phoneCamera";
 import { ApiError, enrollFace, getExam, getFaceChange, getFacePhoneLink, getFaceStatus, getHealth, requestFaceChange, startExam, submitPrecheck, type ExamDetail } from "../lib/api";
-import { envCheck, isVirtualCamera, virtualCameraNames, type EnvCheck } from "../lib/environment";
+import { envCheck, isElevated, isVirtualCamera, virtualCameraNames, type EnvCheck } from "../lib/environment";
 import QRCode from "qrcode";
 import { captureFrame } from "../lib/evidence";
 import { activeBypasses, bypass, IS_DEV } from "../lib/dev";
@@ -13,11 +13,11 @@ import { explain, failureText, hasWebRTC, listCameras, micMeter, openCamera, ope
 import { FaceMonitor } from "../lib/vision";
 import { clearOverlay, drawFaceOverlay } from "../lib/faceOverlay";
 import { frontalHint, isFrontal, LivenessChallenge, livenessText, type FrameReading } from "../lib/vision-core";
-import { bannedAppsFor, captureDevices, getProcesses, matchesBanned, getSnapshot, screenCount, type SystemSnapshot } from "../lib/monitor";
+import { bannedAppsFor, captureDevices, getProcesses, killProcess, matchesBanned, getSnapshot, screenCount, type SystemSnapshot } from "../lib/monitor";
 import { getAuth } from "../lib/authStore";
 import { formatDateTime } from "../lib/datetime";
 import { saveSession, setSessionKey } from "../lib/session";
-import { dialog, errorText } from "../lib/dialog";
+import { dialog, errorText, toast } from "../lib/dialog";
 import { diag } from "../lib/diag";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { translate as t, useI18n } from "../lib/i18n";
@@ -59,6 +59,9 @@ export default function ExamLobby({
   const envRef = useRef<EnvCheck | null>(null);
   const [, setError] = useState<string | null>(null);
   const [screenBusy, setScreenBusy] = useState(false);
+  const bannedRef = useRef<string[]>([]);
+  const [badApps, setBadApps] = useState<string[]>([]);
+  const [killing, setKilling] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const stopMeter = useRef<(() => void) | null>(null);
@@ -260,6 +263,64 @@ export default function ExamLobby({
     [set],
   );
 
+  const checkApps = useCallback(async () => {
+    try {
+      const bad = [...new Set((await getProcesses()).map((p) => p.name).filter((name) => matchesBanned(name, bannedRef.current)))];
+      setBadApps(bad);
+      set("apps", bad.length === 0 ? { level: "ok", detail: t("lobby.apps.none") } : bypass("devices") ? { level: "warn", detail: t("lobby.apps.devBypass", { names: bad.join(", ") }) } : { level: "fail", detail: t("lobby.apps.close", { names: bad.join(", ") }) });
+      return bad;
+    } catch {
+      setBadApps([]);
+      set("apps", { level: "warn", detail: t("lobby.apps.noList"), required: false });
+      return null;
+    }
+  }, [set]);
+
+  // every PID of each named banned app; success is judged by the re-check (children die with their parent)
+  const killApps = useCallback(
+    async (names: string[]) => {
+      if (names.length === 0) return;
+      const confirmed = await dialog.confirm({
+        title: t("lobby.apps.confirmTitle"),
+        text: t("lobby.apps.confirmText", { names: names.join(", ") }),
+        confirmLabel: t("lobby.apps.confirmButton"),
+        tone: "warning",
+      });
+      if (!confirmed) return;
+      setKilling(true);
+      const denied = new Set<string>();
+      let left: string[] | null = names;
+      try {
+        const want = new Set(names.map((n) => n.toLowerCase()));
+        const targets = (await getProcesses()).filter((p) => want.has(p.name.toLowerCase()) && matchesBanned(p.name, bannedRef.current));
+        for (const p of targets) {
+          await killProcess(p.pid).catch((e) => {
+            if (errorText(e).startsWith("access_denied")) denied.add(p.name.toLowerCase());
+          });
+        }
+        await new Promise((r) => window.setTimeout(r, 700));
+        const still = await checkApps();
+        left = still && names.filter((n) => still.some((s) => s.toLowerCase() === n.toLowerCase()));
+      } catch (e) {
+        diag(`lobby kill apps: ${errorText(e)}`);
+      } finally {
+        setKilling(false);
+      }
+      if (left === null || left.length > 0) {
+        const rest = (left ?? names).join(", ");
+        const noRight = (left ?? names).some((n) => denied.has(n.toLowerCase()));
+        await dialog.alert(
+          noRight
+            ? { title: t("lobby.apps.deniedTitle"), text: t("lobby.apps.deniedText", { names: rest }), tone: "danger" }
+            : { title: t("lobby.apps.failedTitle"), text: t("lobby.apps.failedText", { names: rest }), tone: "warning" },
+        );
+      } else {
+        toast.success(t("lobby.apps.killed", { names: names.join(", ") }));
+      }
+    },
+    [checkApps],
+  );
+
   const shareScreen = useCallback(async () => {
     setScreenBusy(true);
     try {
@@ -278,6 +339,7 @@ export default function ExamLobby({
   const runAll = useCallback(async () => {
     setError(null);
     setChecks(initial());
+    setBadApps([]);
     let d: ExamDetail | null = null;
 
     // 1. network + clock
@@ -331,13 +393,8 @@ export default function ExamLobby({
               ? { level: "fail", detail: t("lobby.display.multi", { n }) }
               : { level: "ok", detail: t("lobby.display.one") },
       );
-      try {
-        const banned = bannedAppsFor(d?.monitoring_config);
-        const bad = [...new Set((await getProcesses()).map((p) => p.name).filter((name) => matchesBanned(name, banned)))];
-        set("apps", bad.length === 0 ? { level: "ok", detail: t("lobby.apps.none") } : bypass("devices") ? { level: "warn", detail: t("lobby.apps.devBypass", { names: bad.join(", ") }) } : { level: "fail", detail: t("lobby.apps.close", { names: bad.join(", ") }) });
-      } catch {
-        set("apps", { level: "warn", detail: t("lobby.apps.noList"), required: false });
-      }
+      bannedRef.current = bannedAppsFor(d?.monitoring_config);
+      await checkApps();
     }
 
     // 4b. machine: virtual machine, remote desktop, allowed OS (the server decides again at precheck)
@@ -358,13 +415,18 @@ export default function ExamLobby({
           : allowed.length > 0 && allowed.length < 3 && !allowed.includes(env.os_family)
             ? t("lobby.env.os", { allowed: allowed.map((o) => osName[o as keyof typeof osName] ?? o).join(", ") })
             : null;
+      // not elevated only warns: some banned apps may then refuse to close
+      const elevated = !problem && env.os_family === "windows" ? await isElevated() : null;
+      const os = osName[env.os_family] ?? env.os_family;
       set(
         "env",
         problem
           ? bypass("devices")
             ? { level: "warn", detail: `${problem} (DEV)` }
             : { level: "fail", detail: problem }
-          : { level: "ok", detail: t("lobby.env.ok", { os: osName[env.os_family] ?? env.os_family }) },
+          : elevated === false
+            ? { level: "warn", detail: t("lobby.env.notAdmin", { os }) }
+            : { level: "ok", detail: t("lobby.env.ok", { os }) },
       );
     }
 
@@ -386,7 +448,7 @@ export default function ExamLobby({
     if (bypass("screen")) set("screen", { level: "warn", detail: t("lobby.screen.devBypass"), required: false });
     else if (d?.monitoring_config?.require_screen) set("screen", { level: "idle", detail: t("lobby.screen.requiredPrompt"), required: true });
     else set("screen", { level: "idle", detail: t("lobby.screen.optionalPrompt"), required: false });
-  }, [pending.id, runCamera, runMic, set]);
+  }, [pending.id, runCamera, runMic, set, checkApps]);
 
   useEffect(() => {
     diag("lobby mounted");
@@ -623,7 +685,29 @@ export default function ExamLobby({
             <Row c={checks.exam} icon={<ShieldAlert size={14} />} />
             <Row c={checks.display} icon={<Monitor size={14} />} />
             <Row c={checks.env} icon={<HardDrive size={14} />} />
-            <Row c={checks.apps} icon={<Cpu size={14} />} />
+            <Row
+              c={checks.apps}
+              icon={<Cpu size={14} />}
+              action={
+                badApps.length > 0 && (
+                  <Button size="sm" variant="danger" loading={killing} onClick={() => void killApps(badApps)}>
+                    {t("lobby.apps.killAll")}
+                  </Button>
+                )
+              }
+            />
+            {badApps.length > 1 && (
+              <li className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs">
+                {badApps.map((name) => (
+                  <span key={name} className="flex items-center gap-1.5 rounded-md border border-line bg-surface-2 py-0.5 pl-2 pr-0.5 font-mono text-[11px]">
+                    {name}
+                    <Button size="sm" className="h-6 px-2" disabled={killing} onClick={() => void killApps([name])}>
+                      {t("lobby.apps.killOne")}
+                    </Button>
+                  </span>
+                ))}
+              </li>
+            )}
             {wantCamera && <Row c={{ ...checks.camera, required: needCamera }} icon={<Camera size={14} />} action={checks.camera.level !== "ok" && checks.camera.level !== "checking" ? <Button size="sm" onClick={() => void runCamera(needCamera)}>{checks.camera.level === "idle" ? t("lobby.cam.on") : t("lobby.retry")}</Button> : undefined} />}
             {wantCamera && cameras.length > 1 && (
               <li className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs">
