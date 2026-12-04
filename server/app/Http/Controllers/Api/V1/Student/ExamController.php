@@ -156,6 +156,7 @@ class ExamController extends Controller
             }
 
             app(\App\Services\Realtime::class)->lifecycle($activeAttempt, 'active');
+            AiService::wakeAgent($activeAttempt, $exam);
             \App\Http\Controllers\Api\V1\Student\MobileCameraController::bind($user, $exam, $activeAttempt);
             $activeAttempt->setRelation('exam', $exam);
             if ($activeAttempt->isOverdue()) {
@@ -222,6 +223,7 @@ class ExamController extends Controller
         ]);
         $sessionKey = \App\Support\Precheck::enter($attempt, $precheck, $request, false);
         app(\App\Services\Realtime::class)->lifecycle($attempt, 'active');
+        AiService::wakeAgent($attempt, $exam);
         \App\Http\Controllers\Api\V1\Student\MobileCameraController::bind($user, $exam, $attempt);
 
         return response()->json([

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import logging
 import os
 
@@ -57,6 +58,22 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             raise HTTPException(401, "bad webhook") from e
         asyncio.create_task(sup.on_event(event.event, event.room.name))
         return {"ok": True}
+
+    @app.post("/v1/watch")
+    async def watch(request: Request, x_ai_token: str = Header(default="")):
+        """The core calls this when a candidate starts or resumes an exam that uses AI: join that room now."""
+        if not cfg.ai_token or not hmac.compare_digest(x_ai_token, cfg.ai_token):
+            raise HTTPException(401, "bad token")
+        try:
+            body = await request.json()
+            exam_id, user_id = int(body["exam_id"]), int(body.get("user_id") or 0)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(422, "exam_id and user_id are required") from e
+        rooms = [f"exam-{exam_id}"] + ([f"cam2-{user_id}-{exam_id}"] if body.get("phone") and user_id else [])
+        for name in rooms:
+            asyncio.create_task(sup.ensure(name))
+        log.info("woken for %s (attempt %s)", ", ".join(rooms), body.get("attempt_id"))
+        return {"ok": True, "rooms": rooms}
 
     return app
 

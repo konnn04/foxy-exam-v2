@@ -189,6 +189,34 @@ class AiService
      * 
      * @return array{required: bool, available: bool, status: string, message: string}
      */
+    /**
+     * Tells the supervisor agent to join the candidate's exam room (and phone room) right away instead of waiting
+     * for its periodic room scan. Runs after the response is sent; a missing or slow agent never delays a candidate.
+     */
+    public static function wakeAgent(\App\Models\ExamAttempt $attempt, Exam $exam): void
+    {
+        $cfg = $exam->monitoring_config ?? [];
+        $base = rtrim((string) config('services.ai_agent.url'), '/');
+        if ($base === '' || !(!empty($cfg['ai_identity']) || !empty($cfg['ai_objects']) || !empty($cfg['extra_camera_objects']))) {
+            return;
+        }
+        $payload = [
+            'exam_id' => $exam->id,
+            'user_id' => $attempt->user_id,
+            'attempt_id' => $attempt->id,
+            'phone' => ($cfg['extra_camera'] ?? 'off') !== 'off',
+        ];
+        \Illuminate\Support\defer(function () use ($base, $payload) {
+            try {
+                Http::connectTimeout(2)->timeout(3)->acceptJson()
+                    ->withHeaders(array_filter(['X-AI-Token' => (string) config('services.ai_agent.token')]))
+                    ->post($base . '/v1/watch', $payload);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('AI agent wake-up failed', ['error' => $e->getMessage()]);
+            }
+        });
+    }
+
     public static function checkExamRequirement(Exam $exam): array
     {
         // AI_ENFORCE=false: the AI worker is not deployed (yet) - never block candidates because of it

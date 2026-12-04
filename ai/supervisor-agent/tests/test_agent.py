@@ -347,3 +347,18 @@ def test_health_and_webhook_authentication():
     assert c.post("/webhook", content=body, headers=_signed_webhook(body)).status_code == 200
     tampered = body.replace("exam-2", "exam-3")
     assert c.post("/webhook", content=tampered, headers=_signed_webhook(body)).status_code == 401
+
+
+def test_the_core_wakes_the_agent_with_the_shared_token():
+    from fastapi.testclient import TestClient
+
+    from agent.main import create_app
+
+    c = TestClient(create_app(CFG))
+    body = {"exam_id": 2, "user_id": 3, "attempt_id": 7, "phone": True}
+    assert c.post("/v1/watch", json=body).status_code == 401
+    assert c.post("/v1/watch", json=body, headers={"X-AI-Token": "wrong"}).status_code == 401
+    assert c.post("/v1/watch", json={"user_id": 3}, headers={"X-AI-Token": "tok"}).status_code == 422
+    r = c.post("/v1/watch", json=body, headers={"X-AI-Token": "tok"})
+    assert r.status_code == 200 and r.json()["rooms"] == ["exam-2", "cam2-3-2"]
+    assert c.post("/v1/watch", json={"exam_id": 2, "user_id": 3}, headers={"X-AI-Token": "tok"}).json()["rooms"] == ["exam-2"]
