@@ -71,6 +71,26 @@ Không có vai trò "giám thị" riêng: giám thị là `TEACHER` hoặc `ORG_
 
 Bảng `plans`: số kỳ thi mỗi tháng, số thí sinh mỗi kỳ thi, dung lượng, có AI giám sát hay không, có phát lại code hay không. Trường không có gói đang hoạt động dùng gói FREE: 1 kỳ thi/tháng, 20 thí sinh, không AI. Hiện chỉ "số kỳ thi mỗi tháng" được kiểm tra khi tạo kỳ thi trên web (xem mục 12).
 
+### 2.4 Nội dung website (CMS)
+
+Chỉ `SUPER_ADMIN` ở ngữ cảnh `ROOT` chỉnh được (đường dẫn `/admin/site*` cần `managePlans`, mỗi controller kiểm tra lại bằng trait `PlatformOnly`; ORG_ADMIN nhận 403). Trang `/admin/site` có 4 tab, mỗi tab lưu riêng bằng SaveBar:
+
+| Tab | Lưu ở đâu | Hiện ở đâu |
+|---|---|---|
+| Thông tin chung | `site_settings` (thương hiệu, phần đầu trang chủ, 4 con số, ảnh/video) | Mọi trang công khai |
+| Liên hệ & chân trang | `site_settings` (`contact.*`, `footer.*`, `legal.terms.*`) | Chân trang, form tư vấn, trợ lý AI |
+| Đội ngũ | bảng `team_members` | `/about`, mỗi `group` là một mục; nhóm có chữ "Cố vấn" dùng thẻ gọn |
+| Bài viết | bảng `posts` | `/news`, `/news/{slug}`, khối "Cập nhật mới nhất" trên trang chủ, FoxyClient |
+
+- `SiteSettings` là kho khoá → chuỗi, chỉ nhận khoá có trong `schema()`. Ô để trống = dùng chữ mặc định của frontend (`translations.ts`). Liên kết chân trang là một khoá `footer.links` (JSON `[{label_vi,label_en,url}]`, tối đa 12, url phải bắt đầu bằng `/` hoặc `http(s)://`); lưu `[]` để ẩn cột liên kết.
+- Bài viết: `type` là `news`, `release` hoặc `announcement`; `published_at` trống = nháp, ở tương lai = hẹn giờ. Chỉ bài đã tới giờ đăng mới công khai (trang, API, sitemap, trợ lý AI). `slug` duy nhất, để trống thì sinh từ tiêu đề tiếng Việt. Bài `release` bắt buộc có `version` (bỏ chữ `v` ở đầu). Nội dung là Markdown hai thứ tiếng; tiếng Anh trống thì dùng tiếng Việt. Tạo, sửa, đăng, gỡ, xoá đều ghi `audit_logs` (`site.post.*`, `site.team.*`).
+- API công khai (60 lần/phút, không cần đăng nhập), dùng cho mục "Có gì mới" của FoxyClient:
+  - `GET /api/v1/public/posts?type=release&limit=5&locale=vi|en` → `{data: [{title, slug, type, excerpt, version, cover_image, pinned, published_at, url}]}`, mới nhất trước, `limit` tối đa 50.
+  - `GET /api/v1/public/posts/{slug}` → `{data: {..., body}}` (Markdown).
+  - `GET /api/v1/public/whats-new?version=0.1.2` → `{data, matched}`: bài phát hành đúng phiên bản (`matched: true`), nếu không có thì bài phát hành mới nhất (`matched: false`), chưa có bài nào thì `data: null`.
+- `GET /api/v1/public/facts` có thêm `news` (3 bài mới nhất); trợ lý AI trang chủ có hàm `get_news` đọc cùng nguồn.
+- Đội ngũ ban đầu (5 sinh viên, 2 giảng viên cố vấn) được chèn ngay trong migration tạo bảng `team_members`, nên trang `/about` giữ nguyên sau khi triển khai.
+
 ---
 
 ## 3. Vòng đời một kỳ thi

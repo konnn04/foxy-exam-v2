@@ -41,6 +41,7 @@ class LandingChat
         - NGẮN GỌN: tối đa 3 câu, hoặc tối đa 4 gạch đầu dòng. Không chào hỏi dài, không nhắc lại câu hỏi.
         - Chỉ dùng TÀI LIỆU bên dưới và kết quả các hàm. Không bịa tính năng, khách hàng, chứng nhận hay con số.
         - Giá, gói cước, giới hạn gói: luôn gọi get_plans. Liên hệ, Zalo, email: gọi get_contact. Tải app, phiên bản: gọi get_download.
+          Tin tức, bản cập nhật mới, thông báo: gọi get_news.
           Giá là giá niêm yết tham khảo; báo giá cho từng trường do đội ngũ tư vấn gửi. Gói giá 0 đồng là gói dùng thử có giới hạn.
         - Khi người dùng muốn dùng thử, mua, nhận báo giá, xem demo hoặc để lại liên hệ: hỏi những gì còn thiếu (họ tên, đơn vị,
           email, số điện thoại; thêm nếu tiện: gói quan tâm, số thí sinh, nhu cầu), tối đa 2 câu hỏi mỗi lượt, rồi gọi open_contact_form
@@ -67,6 +68,7 @@ class LandingChat
             $fn('get_plans', 'Các gói cước đang bán: tên, giá (VND), chu kỳ, số kỳ thi/tháng, số thí sinh/kỳ thi, dung lượng, có AI giám sát không.'),
             $fn('get_contact', 'Email, số điện thoại, link Zalo, địa chỉ và trang liên hệ.'),
             $fn('get_download', 'Phiên bản FoxyClient mới nhất và link tải.'),
+            $fn('get_news', 'Các bài viết mới nhất đã đăng: tin tức, ghi chú phát hành (bản cập nhật), thông báo. Có tiêu đề, tóm tắt, phiên bản, ngày đăng, link.'),
             $fn('open_contact_form', 'Mở form đăng ký tư vấn / dùng thử / báo giá trong khung chat, điền sẵn những gì đã biết.', [
                 'name' => $str('Họ tên'), 'organization' => $str('Trường / đơn vị'), 'email' => $str('Email'), 'phone' => $str('Số điện thoại'),
                 'plan' => $str('Gói quan tâm'), 'scale' => $str('Quy mô, ví dụ số thí sinh mỗi kỳ thi'), 'message' => $str('Nhu cầu, ghi chú'),
@@ -113,6 +115,7 @@ class LandingChat
             'get_plans' => ['plans' => PublicFacts::plans(), 'currency' => 'VND', 'pricing_page' => '/pricing'],
             'get_contact' => PublicFacts::contact(),
             'get_download' => PublicFacts::download(),
+            'get_news' => ['posts' => PublicFacts::news(3, $lang === 'en' ? 'en' : 'vi'), 'news_page' => '/news'],
             'open_contact_form' => $this->openForm($args, $emit),
             'note_unanswered' => $this->noteUnanswered((string) ($args['question'] ?? ''), $lang),
             default => ['error' => 'unknown tool'],

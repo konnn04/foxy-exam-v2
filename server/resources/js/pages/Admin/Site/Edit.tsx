@@ -1,14 +1,18 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { ExternalLink, ImageIcon, Loader2, RotateCcw, Save, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { type TeamItem } from '@/components/team-switcher';
-import { Field, FxButton, FxInput, FxTextarea, PageHeader, Panel, PanelTitle, Segmented, Switch } from '@/components/foxy/ui';
-import { useDialog } from '@/components/foxy/dialogs';
+import { Field, FxButton, FxInput, FxTextarea, IconButton, PageHeader, Panel, PanelTitle, Segmented, Switch } from '@/components/foxy/ui';
+import { SaveBar, discardChanges, useUnsavedGuard } from '@/components/foxy/save-bar';
+import { ImageUploadField } from '@/components/foxy/image-upload-field';
+import TeamTab, { type MemberRow } from '@/components/site-admin/team-tab';
+import PostsTab, { type PostRow, type PostsMeta } from '@/components/site-admin/posts-tab';
 import { TRANSLATIONS } from '@/constants/translations';
 import { DEFAULT_TERMS } from '@/constants/terms';
 
-type Kind = 'text' | 'area' | 'long' | 'url' | 'image' | 'bool';
+type Kind = 'text' | 'area' | 'long' | 'url' | 'image' | 'bool' | 'links';
+type Tab = 'general' | 'contact' | 'team' | 'posts';
 interface FieldDef {
   key: string;
   label: string;
@@ -19,14 +23,22 @@ interface FieldDef {
   /** built-in text shown as placeholder (what the site uses when the field is left empty) */
   builtin?: (lang: 'vi' | 'en') => string;
 }
+interface Section {
+  id: string;
+  tab: 'general' | 'contact';
+  title: string;
+  desc: string;
+  fields: FieldDef[];
+}
 
 const T = (lang: 'vi' | 'en') => TRANSLATIONS[lang];
 
 const METRIC_DEFAULTS = ['latency', 'ratio', 'cost', 'data'] as const;
 
-const SECTIONS: { id: string; title: string; desc: string; fields: FieldDef[] }[] = [
+const SECTIONS: Section[] = [
   {
     id: 'brand',
+    tab: 'general',
     title: 'Thương hiệu',
     desc: 'Tên, logo và khẩu hiệu hiển thị ở đầu và chân mọi trang công khai.',
     fields: [
@@ -38,6 +50,7 @@ const SECTIONS: { id: string; title: string; desc: string; fields: FieldDef[] }[
   },
   {
     id: 'banner',
+    tab: 'general',
     title: 'Dải thông tin trên cùng',
     desc: 'Thanh tối phía trên thanh điều hướng, thường ghi đơn vị chủ quản.',
     fields: [
@@ -49,6 +62,7 @@ const SECTIONS: { id: string; title: string; desc: string; fields: FieldDef[] }[
   },
   {
     id: 'hero',
+    tab: 'general',
     title: 'Trang chủ: phần đầu',
     desc: 'Tiêu đề và mô tả khách nhìn thấy đầu tiên.',
     fields: [
@@ -60,6 +74,7 @@ const SECTIONS: { id: string; title: string; desc: string; fields: FieldDef[] }[
   },
   {
     id: 'metrics',
+    tab: 'general',
     title: 'Trang chủ: bốn con số nổi bật',
     desc: 'Mỗi ô gồm một giá trị ngắn và một dòng giải thích.',
     fields: METRIC_DEFAULTS.flatMap((m, i): FieldDef[] => [
@@ -69,6 +84,7 @@ const SECTIONS: { id: string; title: string; desc: string; fields: FieldDef[] }[
   },
   {
     id: 'media',
+    tab: 'general',
     title: 'Hình ảnh & video',
     desc: 'Ảnh chụp giao diện dùng trên Trang chủ, Tính năng, Tải ứng dụng. Chưa có ảnh thì trang tự hiện khung minh hoạ.',
     fields: [
@@ -83,6 +99,7 @@ const SECTIONS: { id: string; title: string; desc: string; fields: FieldDef[] }[
   },
   {
     id: 'contact',
+    tab: 'contact',
     title: 'Liên hệ',
     desc: 'Hiển thị ở chân trang và nhận phiếu đăng ký thí điểm.',
     fields: [
@@ -95,109 +112,121 @@ const SECTIONS: { id: string; title: string; desc: string; fields: FieldDef[] }[
     ],
   },
   {
-    id: 'legal',
-    title: 'Điều khoản & chính sách dữ liệu',
-    desc: 'Hiện trong cửa sổ xác nhận trước khi khách gửi thông tin liên hệ. Dòng bắt đầu bằng "## " là tiêu đề mục; để một dòng trống giữa các đoạn.',
-    fields: [{ key: 'legal.terms', label: 'Nội dung điều khoản', kind: 'long', loc: true, builtin: (l) => DEFAULT_TERMS[l], hint: 'Nội dung mẫu đã được lưu sẵn, hãy nhờ bộ phận pháp lý rà soát trước khi công bố.' }],
-  },
-  {
     id: 'footer',
+    tab: 'contact',
     title: 'Chân trang',
-    desc: 'Mô tả ngắn và dòng pháp lý ở cuối mọi trang.',
+    desc: 'Mọi chữ và liên kết ở cuối các trang công khai.',
     fields: [
       { key: 'footer.description', label: 'Mô tả', kind: 'area', loc: true, builtin: (l) => T(l).footer.brandDesc },
       { key: 'footer.badge', label: 'Dòng phụ dưới mô tả', kind: 'text', loc: true, builtin: (l) => T(l).footer.stemBadge },
+      { key: 'footer.nav_title', label: 'Tiêu đề cột liên kết', kind: 'text', loc: true, builtin: (l) => T(l).footer.navTitle },
+      { key: 'footer.links', label: 'Liên kết', kind: 'links', hint: 'Đường dẫn bắt đầu bằng / (trang trong website) hoặc https://. Xoá hết để ẩn cột này.' },
+      { key: 'footer.contact_title', label: 'Tiêu đề cột liên hệ', kind: 'text', loc: true, builtin: (l) => T(l).footer.contactTitle },
+      { key: 'footer.email_label', label: 'Nhãn email', kind: 'text', loc: true, builtin: () => 'Email' },
+      { key: 'footer.hotline_label', label: 'Nhãn hotline', kind: 'text', loc: true, builtin: () => 'Hotline' },
+      { key: 'footer.address_label', label: 'Nhãn địa chỉ', kind: 'text', loc: true, builtin: (l) => (l === 'vi' ? 'Địa chỉ' : 'Address') },
+      { key: 'footer.portal_label', label: 'Nút truy cập cổng', kind: 'text', loc: true, builtin: (l) => T(l).footer.accessPortal },
+      { key: 'footer.portal_url', label: 'Đường dẫn nút truy cập cổng', kind: 'url' },
       { key: 'footer.copyright', label: 'Bản quyền', kind: 'text', loc: true, builtin: (l) => T(l).footer.copyright },
       { key: 'footer.legal', label: 'Dòng pháp lý', kind: 'text', loc: true, builtin: (l) => T(l).footer.legalBadge },
     ],
   },
+  {
+    id: 'legal',
+    tab: 'contact',
+    title: 'Điều khoản & chính sách dữ liệu',
+    desc: 'Hiện trong cửa sổ xác nhận trước khi khách gửi thông tin liên hệ. Dòng bắt đầu bằng "## " là tiêu đề mục; để một dòng trống giữa các đoạn.',
+    fields: [{ key: 'legal.terms', label: 'Nội dung điều khoản', kind: 'long', loc: true, builtin: (l) => DEFAULT_TERMS[l], hint: 'Nội dung mẫu đã được lưu sẵn, hãy nhờ bộ phận pháp lý rà soát trước khi công bố.' }],
+  },
 ];
 
-function xsrf(): string {
-  const m = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
-  return m ? decodeURIComponent(m[1]) : '';
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'general', label: 'Thông tin chung' },
+  { value: 'contact', label: 'Liên hệ & chân trang' },
+  { value: 'team', label: 'Đội ngũ' },
+  { value: 'posts', label: 'Bài viết' },
+];
+
+const keysOf = (tab: Tab) => SECTIONS.filter((s) => s.tab === tab).flatMap((s) => s.fields.flatMap((f) => (f.loc ? [`${f.key}.vi`, `${f.key}.en`] : [f.key])));
+
+interface Link {
+  label_vi: string;
+  label_en: string;
+  url: string;
+}
+
+function parseLinks(raw: string): Link[] {
+  try {
+    const v = JSON.parse(raw || '[]');
+    return Array.isArray(v) ? v.map((r) => ({ label_vi: String(r?.label_vi ?? ''), label_en: String(r?.label_en ?? ''), url: String(r?.url ?? '') })) : [];
+  } catch {
+    return [];
+  }
+}
+
+function LinksField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const links = parseLinks(value);
+  const commit = (next: Link[]) => onChange(JSON.stringify(next));
+  const set = (i: number, patch: Partial<Link>) => commit(links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...links];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    commit(next);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      {links.map((l, i) => (
+        <div key={i} className="grid grid-cols-[1fr_1fr_1.2fr_auto] items-center gap-2 max-md:grid-cols-1 max-md:rounded-lg max-md:border max-md:border-border max-md:p-2">
+          <FxInput value={l.label_vi} onChange={(e) => set(i, { label_vi: e.target.value })} placeholder="Nhãn (Tiếng Việt)" maxLength={80} />
+          <FxInput value={l.label_en} onChange={(e) => set(i, { label_en: e.target.value })} placeholder="Label (English)" maxLength={80} />
+          <FxInput value={l.url} onChange={(e) => set(i, { url: e.target.value })} placeholder="/news hoặc https://…" mono maxLength={500} />
+          <div className="flex items-center">
+            <IconButton icon={ArrowUp} label="Lên" disabled={i === 0} onClick={() => move(i, -1)} />
+            <IconButton icon={ArrowDown} label="Xuống" disabled={i === links.length - 1} onClick={() => move(i, 1)} />
+            <IconButton icon={Trash2} label="Xoá" danger onClick={() => commit(links.filter((_, j) => j !== i))} />
+          </div>
+        </div>
+      ))}
+      {links.length < 12 && (
+        <FxButton size="sm" icon={Plus} className="w-fit" onClick={() => commit([...links, { label_vi: '', label_en: '', url: '' }])}>
+          Thêm liên kết
+        </FxButton>
+      )}
+    </div>
+  );
 }
 
 interface Props {
   user: any;
   teams: TeamItem[];
+  tab: Tab;
   values: Record<string, string>;
   defaults: Record<string, string>;
+  members?: MemberRow[];
+  posts?: PostRow[];
+  postsMeta?: PostsMeta;
 }
 
-function ImageField({ value, onChange, fallback }: { value: string; onChange: (v: string) => void; fallback: string }) {
-  const dialog = useDialog();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [broken, setBroken] = useState(false);
-
-  const upload = async (file: File) => {
-    setBusy(true);
-    try {
-      const body = new FormData();
-      body.append('file', file);
-      const res = await fetch('/admin/site/upload', {
-        method: 'POST',
-        body,
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrf(), 'X-Requested-With': 'XMLHttpRequest' },
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.errors?.file?.[0] || json?.message || `Lỗi ${res.status}`);
-      setBroken(false);
-      onChange(json.url);
-    } catch (e) {
-      await dialog.alert({ title: 'Không tải được ảnh', text: (e as Error).message, tone: 'danger' });
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = '';
-    }
-  };
-
-  return (
-    <div className="flex items-center gap-3">
-      <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted">
-        {value && !broken ? (
-          <img src={value} alt="" className="size-full object-contain" onError={() => setBroken(true)} />
-        ) : (
-          <ImageIcon className="size-5 text-muted-foreground" />
-        )}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <FxInput value={value} onChange={(e) => { setBroken(false); onChange(e.target.value); }} placeholder="/duong-dan-anh hoặc https://…" mono />
-        <div className="flex items-center gap-2">
-          <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-          <FxButton size="sm" icon={busy ? Loader2 : Upload} disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? 'Đang tải…' : 'Tải ảnh lên'}
-          </FxButton>
-          {value !== fallback && (
-            <button type="button" className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:underline" onClick={() => onChange(fallback)}>
-              <RotateCcw className="size-3" /> Mặc định
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** White-label editor of the public website. Empty text = the built-in wording stays (shown as the placeholder). */
-export default function SiteEdit({ user, teams, values: stored, defaults }: Props) {
-  const initial = useMemo(
-    () => ({ ...stored, 'legal.terms.vi': stored['legal.terms.vi'] || DEFAULT_TERMS.vi, 'legal.terms.en': stored['legal.terms.en'] || DEFAULT_TERMS.en }),
-    [stored],
-  );
+/** Settings of one tab; only that tab's keys are sent on save. Empty text = the built-in wording stays. */
+function SettingsTab({ tab, stored, defaults }: { tab: 'general' | 'contact'; stored: Record<string, string>; defaults: Record<string, string> }) {
+  const keys = useMemo(() => keysOf(tab), [tab]);
+  const initial = useMemo(() => {
+    const all: Record<string, string> = { ...stored, 'legal.terms.vi': stored['legal.terms.vi'] || DEFAULT_TERMS.vi, 'legal.terms.en': stored['legal.terms.en'] || DEFAULT_TERMS.en };
+    return Object.fromEntries(keys.map((k) => [k, all[k] ?? '']));
+  }, [stored, keys]);
   const [values, setValues] = useState<Record<string, string>>(initial);
   const [lang, setLang] = useState<'vi' | 'en'>('vi');
   const [saving, setSaving] = useState(false);
   const dirty = useMemo(() => JSON.stringify(values) !== JSON.stringify(initial), [values, initial]);
+  useUnsavedGuard(dirty, saving);
 
   const set = (key: string, v: string) => setValues((s) => ({ ...s, [key]: v }));
   const val = (key: string) => values[key] ?? '';
 
   const save = () => {
     setSaving(true);
-    // every known key is sent: the server drops values equal to the default / empty ones (= back to built-in text)
+    // the server drops values equal to the default / empty ones (= back to built-in text)
     router.post('/admin/site', { values }, { preserveScroll: true, onFinish: () => setSaving(false) });
   };
 
@@ -217,7 +246,9 @@ export default function SiteEdit({ user, teams, values: stored, defaults }: Prop
     return (
       <Field key={key} label={label} hint={f.hint}>
         {f.kind === 'image' ? (
-          <ImageField value={val(key)} onChange={(v) => set(key, v)} fallback={defaults[key] ?? ''} />
+          <ImageUploadField value={val(key)} onChange={(v) => set(key, v)} fallback={defaults[key] ?? ''} />
+        ) : f.kind === 'links' ? (
+          <LinksField value={val(key) || defaults[key] || '[]'} onChange={(v) => set(key, v)} />
         ) : f.kind === 'long' ? (
           <FxTextarea value={val(key)} onChange={(e) => set(key, e.target.value)} placeholder={placeholder} rows={16} maxLength={20000} className="font-mono text-[12.5px]" />
         ) : f.kind === 'area' ? (
@@ -230,43 +261,52 @@ export default function SiteEdit({ user, teams, values: stored, defaults }: Prop
   };
 
   return (
+    <>
+      <div className="flex items-center gap-3">
+        <span className="text-[13px] text-muted-foreground">Ngôn ngữ đang chỉnh:</span>
+        <Segmented
+          value={lang}
+          onChange={setLang}
+          options={[
+            { value: 'vi', label: 'Tiếng Việt' },
+            { value: 'en', label: 'English' },
+          ]}
+        />
+      </div>
+
+      <div className="grid items-start gap-4 pb-16 xl:grid-cols-2">
+        {SECTIONS.filter((s) => s.tab === tab).map((s) => (
+          <Panel key={s.id} className="flex flex-col gap-3.5">
+            <PanelTitle title={s.title} desc={s.desc} />
+            {s.fields.map(renderField)}
+          </Panel>
+        ))}
+      </div>
+      <SaveBar visible={dirty} processing={saving} onSave={save} onCancel={discardChanges} />
+    </>
+  );
+}
+
+/** White-label editor of the public website: settings, team (About page) and posts (/news). */
+export default function SiteEdit({ user, teams, tab, values, defaults, members, posts, postsMeta }: Props) {
+  return (
     <AdminLayout user={user} teams={teams} currentTab="site" title="Nội dung website" breadcrumbs={[{ label: 'Nền tảng' }, { label: 'Nội dung website' }]}>
       <div className="flex flex-col gap-5">
         <PageHeader
           title="Nội dung website"
-          desc="Tuỳ chỉnh thương hiệu, văn bản, hình ảnh và liên hệ của trang công khai. Ô để trống sẽ dùng nội dung mặc định."
+          desc="Tuỳ chỉnh thương hiệu, văn bản, hình ảnh, đội ngũ và bài viết của trang công khai. Ô để trống sẽ dùng nội dung mặc định."
           actions={
-            <>
-              <a href="/" target="_blank" rel="noreferrer">
-                <FxButton icon={ExternalLink}>Xem website</FxButton>
-              </a>
-              <FxButton variant="primary" icon={Save} disabled={saving || !dirty} onClick={save}>
-                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-              </FxButton>
-            </>
+            <a href={tab === 'posts' ? '/news' : tab === 'team' ? '/about' : '/'} target="_blank" rel="noreferrer">
+              <FxButton icon={ExternalLink}>Xem website</FxButton>
+            </a>
           }
         />
 
-        <div className="flex items-center gap-3">
-          <span className="text-[13px] text-muted-foreground">Ngôn ngữ đang chỉnh:</span>
-          <Segmented
-            value={lang}
-            onChange={setLang}
-            options={[
-              { value: 'vi', label: 'Tiếng Việt' },
-              { value: 'en', label: 'English' },
-            ]}
-          />
-        </div>
+        <Segmented value={tab} onChange={(v) => router.get('/admin/site', v === 'general' ? {} : { tab: v })} options={TABS} />
 
-        <div className="grid items-start gap-4 xl:grid-cols-2">
-          {SECTIONS.map((s) => (
-            <Panel key={s.id} className="flex flex-col gap-3.5">
-              <PanelTitle title={s.title} desc={s.desc} />
-              {s.fields.map(renderField)}
-            </Panel>
-          ))}
-        </div>
+        {(tab === 'general' || tab === 'contact') && <SettingsTab key={tab} tab={tab} stored={values} defaults={defaults} />}
+        {tab === 'team' && <TeamTab members={members ?? []} />}
+        {tab === 'posts' && postsMeta && <PostsTab rows={posts ?? []} meta={postsMeta} />}
       </div>
     </AdminLayout>
   );

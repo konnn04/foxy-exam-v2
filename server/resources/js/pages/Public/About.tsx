@@ -1,16 +1,10 @@
 import React, { useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import PublicLayout from '@/layouts/PublicLayout';
 import PageHero from '@/components/public/PageHero';
 import { CtaBand } from '@/components/public/blocks';
 import { useLanguage } from '@/contexts/LanguageContext';
-import {
-  PROJECT_INFO,
-  TEAM_MEMBERS,
-  TEAM_MEMBERS_EN,
-  ADVISORS,
-  ADVISORS_EN,
-} from '@/constants/projectInfo';
+import { PROJECT_INFO } from '@/constants/projectInfo';
 import {
   GraduationCap,
   Users,
@@ -27,12 +21,61 @@ import {
   Briefcase,
 } from 'lucide-react';
 
+type Loc = { vi: string; en: string };
+interface Member {
+  id: number;
+  name: string;
+  role: Loc;
+  bio: Loc;
+  badge: Loc;
+  meta: string | null;
+  photo_url: string | null;
+  email: string | null;
+  phone: string | null;
+  github: string | null;
+  linkedin: string | null;
+  group: string;
+  featured: boolean;
+}
+
+const isAdvisorGroup = (name: string) => /cố vấn|advisor|mentor/i.test(name);
+
+function MemberLinks({ m }: { m: Member }) {
+  if (!m.github && !m.linkedin) return null;
+  return (
+    <div className="flex items-center gap-3 pt-1 text-[11px] font-mono">
+      {m.github && (
+        <a href={m.github} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-slate-500 hover:text-blue-600">
+          <ExternalLink className="w-3 h-3" /> GitHub
+        </a>
+      )}
+      {m.linkedin && (
+        <a href={m.linkedin} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-slate-500 hover:text-blue-600">
+          <ExternalLink className="w-3 h-3" /> LinkedIn
+        </a>
+      )}
+    </div>
+  );
+}
+
 export default function About() {
   const { lang, t } = useLanguage();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const members = ((usePage().props as { members?: Member[] }).members ?? []) as Member[];
 
-  const team = lang === 'vi' ? TEAM_MEMBERS : TEAM_MEMBERS_EN;
-  const advisors = lang === 'vi' ? ADVISORS : ADVISORS_EN;
+  // one section per group, in the order the admin arranged the members
+  const groups = members.reduce<{ name: string; members: Member[] }[]>((acc, m) => {
+    const g = acc.find((x) => x.name === m.group);
+    if (g) g.members.push(m);
+    else acc.push({ name: m.group, members: [m] });
+    return acc;
+  }, []);
+  // the two built-in groups keep their translated headings; any other group is titled by its name
+  const groupHeading = (name: string): { badge?: string; title: string; desc?: string } => {
+    if (name === 'Nhóm phát triển') return { badge: t.about.teamSectionBadge, title: t.about.teamSectionTitle, desc: t.about.teamSectionDesc };
+    if (name === 'Cố vấn') return { badge: t.about.advisorsBadge, title: t.about.advisorsTitle };
+    return { title: name };
+  };
 
   const faqsVi = [
     {
@@ -192,98 +235,111 @@ export default function About() {
         </div>
       </section>
 
-      {/* Đội ngũ 5 sinh viên thực hiện đề án */}
+      {/* Đội ngũ: data from team_members (admin: Nội dung website > Đội ngũ) */}
+      {groups.length > 0 && (
       <section className="py-12 sm:py-16 bg-slate-50 border-y border-slate-200">
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <span className="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-100 px-2.5 py-1 rounded-md">
-              {t.about.teamSectionBadge}
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2 mb-2">
-              {t.about.teamSectionTitle}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600">
-              {t.about.teamSectionDesc}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {team.map((member, idx) => (
-              <div
-                key={idx}
-                className={`p-6 rounded-2xl border transition-all flex flex-col justify-between ${
-                  member.isLeader
-                    ? 'bg-gradient-to-b from-blue-50/40 to-white border-blue-400 shadow-md ring-1 ring-blue-300'
-                    : 'bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-[10.5px] font-bold tracking-wide text-blue-700 uppercase bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-                      {member.badge}
+          {groups.map((g, gi) => {
+            const advisor = isAdvisorGroup(g.name);
+            const head = groupHeading(g.name);
+            return advisor ? (
+              <div key={g.name} className={gi > 0 ? 'mt-12 pt-10 border-t border-slate-200' : ''}>
+                <div className="text-center max-w-xl mx-auto mb-6">
+                  {head.badge && (
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-200/80 px-2.5 py-1 rounded-md">
+                      {head.badge}
                     </span>
-                    <span className="text-xs font-mono text-slate-400">
-                      MSSV: {member.mssv}
-                    </span>
-                  </div>
-
-                  <h3 className="font-bold text-slate-900 text-lg mb-1">{member.name}</h3>
-                  <div className="text-xs text-blue-600 font-semibold mb-3">{member.role}</div>
-
-                  <p className="text-xs text-slate-600 leading-relaxed mb-4">
-                    {member.duties}
-                  </p>
+                  )}
+                  <h3 className="text-xl font-bold text-slate-900 mt-2">{head.title}</h3>
                 </div>
 
-                <div className="pt-3 mt-2 border-t border-slate-100 space-y-1 text-[11px] text-slate-500 font-mono">
-                  <div className="flex items-center gap-1.5 truncate">
-                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <a href={`mailto:${member.email}`} className="hover:text-blue-600 truncate">
-                      {member.email}
-                    </a>
-                  </div>
-                  {member.phone && (
-                    <div className="flex items-center gap-1.5">
-                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>{member.phone}</span>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
+                  {g.members.map((m) => (
+                    <div key={m.id} className="p-5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 overflow-hidden">
+                        {m.photo_url ? <img src={m.photo_url} alt={m.name} className="w-full h-full object-cover" /> : <Briefcase className="w-6 h-6" />}
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-slate-900 text-base">{m.name}</h4>
+                        <div className="text-xs text-blue-600 font-semibold">{m.role[lang]}</div>
+                        {m.bio[lang] && <div className="text-[11px] text-slate-500 mt-0.5">{m.bio[lang]}</div>}
+                        <MemberLinks m={m} />
+                      </div>
                     </div>
-                  )}
+                  ))}
                 </div>
               </div>
-            ))}
-          </div>
-
-          {/* Giảng viên cố vấn đề án */}
-          <div className="mt-12 pt-10 border-t border-slate-200">
-            <div className="text-center max-w-xl mx-auto mb-6">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-200/80 px-2.5 py-1 rounded-md">
-                {t.about.advisorsBadge}
-              </span>
-              <h3 className="text-xl font-bold text-slate-900 mt-2">
-                {t.about.advisorsTitle}
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
-              {advisors.map((adv, idx) => (
-                <div
-                  key={idx}
-                  className="p-5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-4"
-                >
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <Briefcase className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-slate-900 text-base">{adv.name}</h4>
-                    <div className="text-xs text-blue-600 font-semibold">{adv.role}</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">{adv.department}</div>
-                  </div>
+            ) : (
+              <div key={g.name} className={gi > 0 ? 'mt-12 pt-10 border-t border-slate-200' : ''}>
+                <div className="text-center max-w-2xl mx-auto mb-10">
+                  {head.badge && (
+                    <span className="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-100 px-2.5 py-1 rounded-md">
+                      {head.badge}
+                    </span>
+                  )}
+                  <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2 mb-2">{head.title}</h2>
+                  {head.desc && <p className="text-xs sm:text-sm text-slate-600">{head.desc}</p>}
                 </div>
-              ))}
-            </div>
-          </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {g.members.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`p-6 rounded-2xl border transition-all flex flex-col justify-between ${
+                        m.featured
+                          ? 'bg-gradient-to-b from-blue-50/40 to-white border-blue-400 shadow-md ring-1 ring-blue-300'
+                          : 'bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          {m.badge[lang] ? (
+                            <span className="text-[10.5px] font-bold tracking-wide text-blue-700 uppercase bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
+                              {m.badge[lang]}
+                            </span>
+                          ) : (
+                            <span />
+                          )}
+                          {m.meta && <span className="text-xs font-mono text-slate-400">{m.meta}</span>}
+                        </div>
+
+                        <div className="flex items-center gap-3 mb-1">
+                          {m.photo_url && <img src={m.photo_url} alt={m.name} className="w-12 h-12 rounded-full object-cover border border-slate-200 shrink-0" />}
+                          <div>
+                            <h3 className="font-bold text-slate-900 text-lg">{m.name}</h3>
+                            <div className="text-xs text-blue-600 font-semibold mb-3">{m.role[lang]}</div>
+                          </div>
+                        </div>
+
+                        {m.bio[lang] && <p className="text-xs text-slate-600 leading-relaxed mb-4">{m.bio[lang]}</p>}
+                      </div>
+
+                      <div className="pt-3 mt-2 border-t border-slate-100 space-y-1 text-[11px] text-slate-500 font-mono">
+                        {m.email && (
+                          <div className="flex items-center gap-1.5 truncate">
+                            <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <a href={`mailto:${m.email}`} className="hover:text-blue-600 truncate">
+                              {m.email}
+                            </a>
+                          </div>
+                        )}
+                        {m.phone && (
+                          <div className="flex items-center gap-1.5">
+                            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>{m.phone}</span>
+                          </div>
+                        )}
+                        <MemberLinks m={m} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
+      )}
 
       {/* FAQ Accordion */}
       <section className="py-14 sm:py-20 bg-white">

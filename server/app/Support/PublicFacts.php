@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Plan;
+use App\Models\Post;
 use App\Services\ClientReleaseService;
 use Illuminate\Support\Facades\Cache;
 
@@ -22,6 +23,7 @@ final class PublicFacts
             'plans' => self::plans(),
             'contact' => self::contact(),
             'download' => self::download(),
+            'news' => self::news(),
             'updated_at' => now()->toIso8601String(),
         ];
     }
@@ -33,7 +35,7 @@ final class PublicFacts
         return [
             'name' => $site['brand.name'] ?? 'FoxyExam',
             'site' => rtrim((string) config('app.url'), '/'),
-            'pages' => ['features' => '/features', 'pricing' => '/pricing', 'download' => '/download', 'contact' => '/#tu-van', 'biometric_policy' => '/biometric-policy'],
+            'pages' => ['news' => '/news', 'features' => '/features', 'pricing' => '/pricing', 'download' => '/download', 'contact' => '/#tu-van', 'biometric_policy' => '/biometric-policy'],
         ];
     }
 
@@ -84,5 +86,12 @@ final class PublicFacts
                 'page' => '/download',
             ];
         });
+    }
+
+    /** Latest published posts (news, release notes, announcements), newest first. */
+    public static function news(int $limit = 3, string $locale = 'vi'): array
+    {
+        return Post::published()->orderByDesc('published_at')->orderByDesc('id')->limit($limit)->get()
+            ->map(fn (Post $p) => $p->toSummary($locale))->values()->all();
     }
 }

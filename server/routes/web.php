@@ -66,6 +66,7 @@ Route::get('/', function () {
     $plans = Plan::where('is_active', true)->get();
     return Inertia::render('Landing', [
         'plans' => $plans,
+        'latestPosts' => \App\Http\Controllers\NewsController::latest(3),
     ]);
 })->name('landing');
 
@@ -79,7 +80,11 @@ Route::get('/pricing', function () {
         'plans' => $plans,
     ]);
 })->name('pricing');
-Route::get('/about', fn () => Inertia::render('Public/About'))->name('about');
+Route::get('/about', fn () => Inertia::render('Public/About', [
+    'members' => \App\Models\TeamMember::where('visible', true)->orderBy('sort_order')->orderBy('id')->get()->map->toPublic()->values(),
+]))->name('about');
+Route::get('/news', [\App\Http\Controllers\NewsController::class, 'index'])->name('news');
+Route::get('/news/{slug}', [\App\Http\Controllers\NewsController::class, 'show'])->where('slug', '[a-z0-9-]{1,160}')->name('news.show');
 
 // Download portal & direct release downloads
 Route::get('/download', function () {
@@ -2091,6 +2096,17 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/site', [\App\Http\Controllers\Admin\SiteSettingsController::class, 'show']);
     Route::post('/site', [\App\Http\Controllers\Admin\SiteSettingsController::class, 'update']);
     Route::post('/site/upload', [\App\Http\Controllers\Admin\SiteSettingsController::class, 'upload']);
+    Route::post('/site/team', [\App\Http\Controllers\Admin\SiteTeamController::class, 'store']);
+    Route::post('/site/team/reorder', [\App\Http\Controllers\Admin\SiteTeamController::class, 'reorder']);
+    Route::put('/site/team/{id}', [\App\Http\Controllers\Admin\SiteTeamController::class, 'update'])->whereNumber('id');
+    Route::delete('/site/team/{id}', [\App\Http\Controllers\Admin\SiteTeamController::class, 'destroy'])->whereNumber('id');
+    Route::get('/site/posts/create', [\App\Http\Controllers\Admin\SitePostController::class, 'create']);
+    Route::post('/site/posts', [\App\Http\Controllers\Admin\SitePostController::class, 'store']);
+    Route::get('/site/posts/{id}/edit', [\App\Http\Controllers\Admin\SitePostController::class, 'edit'])->whereNumber('id');
+    Route::put('/site/posts/{id}', [\App\Http\Controllers\Admin\SitePostController::class, 'update'])->whereNumber('id');
+    Route::post('/site/posts/{id}/publish', [\App\Http\Controllers\Admin\SitePostController::class, 'publish'])->whereNumber('id');
+    Route::post('/site/posts/{id}/unpublish', [\App\Http\Controllers\Admin\SitePostController::class, 'unpublish'])->whereNumber('id');
+    Route::delete('/site/posts/{id}', [\App\Http\Controllers\Admin\SitePostController::class, 'destroy'])->whereNumber('id');
     Route::get('/faces', [\App\Http\Controllers\Admin\FaceManagementController::class, 'index']);
     Route::post('/faces/bulk', [\App\Http\Controllers\Admin\FaceManagementController::class, 'bulk']);
     Route::post('/faces/lock-all', [\App\Http\Controllers\Admin\FaceManagementController::class, 'lockAll']);
