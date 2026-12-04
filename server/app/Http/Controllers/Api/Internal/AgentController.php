@@ -60,4 +60,13 @@ class AgentController extends Controller
 
         return $bytes === null ? response()->json(['message' => 'no reference'], 404) : response($bytes, 200, ['Content-Type' => 'image/jpeg']);
     }
+
+    /** Unit-length embeddings of every image of a phone enrolment; 404 when there are none (the agent then embeds the single reference). */
+    public function faceEmbeddings(int $id): JsonResponse
+    {
+        $a = ExamAttempt::with('user')->find($id);
+        $list = $a && FaceReference::has($a->user) ? FaceReference::embeddings($a->user) : [];
+
+        return $list === [] ? response()->json(['message' => 'no embeddings'], 404) : response()->json(['embeddings' => $list, 'count' => count($list)]);
+    }
 }

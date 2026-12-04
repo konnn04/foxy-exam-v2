@@ -6,7 +6,7 @@ from typing import Awaitable, Callable
 
 import numpy as np
 
-from .clients import AI, AttemptInfo, Core, cosine
+from .clients import AI, AttemptInfo, Core, best_similarity
 from .frames import annotate_boxes
 from .rules import IdentityRule, MultiPersonRule, ObjectRule, PhoneDriftRule
 
@@ -25,7 +25,7 @@ class State:
     identity: IdentityRule = field(default_factory=IdentityRule)
     multi_person: MultiPersonRule = field(default_factory=MultiPersonRule)
     phone_drift: PhoneDriftRule = field(default_factory=PhoneDriftRule)
-    reference: np.ndarray | None = None
+    references: list[np.ndarray] | None = None
     reference_tried: bool = False
 
 
@@ -43,15 +43,20 @@ class Pipeline:
             st.info, st.info_at = await resolve(), now
         return st.info
 
-    async def _reference(self, st: State, info: AttemptInfo) -> np.ndarray | None:
-        if st.reference is None and not st.reference_tried and info.has_reference:
+    async def _references(self, st: State, info: AttemptInfo) -> list[np.ndarray] | None:
+        """The reference photo embedded now (same model as the live frames) plus the stored angles of a phone enrolment."""
+        if st.references is None and not st.reference_tried and info.has_reference:
             st.reference_tried = True
+            refs: list[np.ndarray] = []
             photo = await self.core.face_reference(info.attempt_id)
             if photo:
                 count, emb = await self.ai.embedding(photo)
                 if count >= 1 and emb is not None:
-                    st.reference = emb
-        return st.reference
+                    refs.append(emb)
+            if hasattr(self.core, "face_embeddings"):
+                refs += await self.core.face_embeddings(info.attempt_id)
+            st.references = refs or None
+        return st.references
 
     def record_frame(self, attempt_id: int, stream_key: str, jpeg: bytes, now: float | None = None) -> None:
         """Caches the latest frame for a stream (`camera`, `phone`, `screen`) to bundle multi-angle evidence."""
@@ -119,12 +124,12 @@ class Pipeline:
                     raised.append("PHONE_ORIENTATION_INVALID")
 
         if info.ai_identity and source == "camera":
-            ref = await self._reference(st, info)
+            refs = await self._references(st, info)
             similarity: float | None = None
-            if ref is not None:
+            if refs:
                 count, emb = await self.ai.embedding(jpeg)
                 if count == 1 and emb is not None:
-                    similarity = cosine(ref, emb)
+                    similarity = best_similarity(refs, emb)
             if st.identity.update(similarity, now):
                 await self._raise(info, "FACE_MISMATCH", "HIGH", jpeg, evidence_key, now, {
                     "message": "Khuôn mặt khác với khuôn mặt đã đăng ký của sinh viên",

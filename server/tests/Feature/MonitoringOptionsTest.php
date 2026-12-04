@@ -69,17 +69,18 @@ class MonitoringOptionsTest extends TestCase
         $this->assertTrue(true);
     }
 
-    public function test_a_student_enrols_once_and_staff_manage_the_photo(): void
+    public function test_staff_manage_the_photo_and_students_cannot_use_the_webcam(): void
     {
         $student = User::where('username', 'student01')->first();
         $frame = fn () => UploadedFile::fake()->createWithContent('f.jpg', base64_decode(self::JPEG));
 
-        $this->actingAs($student, 'sanctum')->post('/api/v1/student/face/enroll', ['frame' => $frame()], ['Accept' => 'application/json'])->assertOk();
+        $this->actingAs($student, 'sanctum')->post('/api/v1/student/face/enroll', ['frame' => $frame()], ['Accept' => 'application/json'])->assertStatus(403);
+        Http::fake(['*/v1/faces' => Http::response(['count' => 1, 'faces' => [['score' => 0.95]]])]);
+        $admin = User::where('username', 'admin_ou')->first();
+        $this->actingAs($admin)->post("/admin/users/{$student->id}/face", ['photo' => $frame()])->assertRedirect();
         $this->assertTrue(FaceReference::has($student->fresh()));
-        $this->actingAs($student, 'sanctum')->post('/api/v1/student/face/enroll', ['frame' => $frame()], ['Accept' => 'application/json'])->assertStatus(423);
-        $this->actingAs($student, 'sanctum')->getJson('/api/v1/student/face')->assertJson(['data' => ['enrolled' => true, 'locked' => true]]);
+        $this->actingAs($student->fresh(), 'sanctum')->getJson('/api/v1/student/face')->assertJson(['data' => ['enrolled' => true, 'locked' => true]]);
 
-        $admin = User::where('username', 'admin_hcmus')->first();
         $this->actingAs($admin)->post("/admin/users/{$student->id}/face/lock", ['locked' => false])->assertRedirect();
         $this->assertNull($student->fresh()->face_locked_at);
         $this->actingAs($admin)->get("/admin/users/{$student->id}/face-photo")->assertOk()->assertHeader('Content-Type', 'image/jpeg');

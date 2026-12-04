@@ -40,7 +40,7 @@ Route::prefix('v1')->group(function () {
 
     // 2. Student Authentication
     Route::get('/public/biometric-policy', [\App\Http\Controllers\Api\V1\Student\BiometricController::class, 'policy']);
-    Route::prefix('public/face-enroll/{token}')->middleware('throttle:30,1')->group(function () {
+    Route::prefix('public/face-enroll/{token}')->middleware('throttle:face-enroll')->group(function () {
         Route::post('/info', [\App\Http\Controllers\Api\Public\FaceEnrollPhoneController::class, 'info']);
         Route::post('/submit', [\App\Http\Controllers\Api\Public\FaceEnrollPhoneController::class, 'submit']);
     });
@@ -126,4 +126,5 @@ Route::prefix('internal/v1')->middleware(VerifyInternalSignature::class)->group(
     Route::get('/agent/attempts/lookup', [\App\Http\Controllers\Api\Internal\AgentController::class, 'lookup']);
     Route::get('/agent/attempts/{id}', [\App\Http\Controllers\Api\Internal\AgentController::class, 'attempt'])->whereNumber('id');
     Route::get('/agent/attempts/{id}/face-reference', [\App\Http\Controllers\Api\Internal\AgentController::class, 'faceReference'])->whereNumber('id');
+    Route::get('/agent/attempts/{id}/face-embeddings', [\App\Http\Controllers\Api\Internal\AgentController::class, 'faceEmbeddings'])->whereNumber('id');
 });

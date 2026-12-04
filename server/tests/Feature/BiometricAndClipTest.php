@@ -85,19 +85,6 @@ class BiometricAndClipTest extends TestCase
         $this->actingAs($admin)->post("/admin/faces/requests/{$req->id}", ['decision' => 'reject'])->assertStatus(409);
     }
 
-    public function test_a_phone_link_takes_the_photo_once_and_expires(): void
-    {
-        $student = $this->student();
-        $url = $this->actingAs($student, 'sanctum')->postJson('/api/v1/student/face/phone-link')->assertOk()->json('data.url');
-        $token = basename($url);
-
-        $this->postJson("/api/v1/public/face-enroll/{$token}/info")->assertOk()->assertJsonPath('name', $student->name);
-        $this->post("/api/v1/public/face-enroll/{$token}/submit", ['frame' => UploadedFile::fake()->createWithContent('f.jpg', base64_decode(self::JPEG))], ['Accept' => 'application/json'])->assertOk();
-        $this->assertTrue(FaceReference::has($student->fresh()));
-        $this->postJson("/api/v1/public/face-enroll/{$token}/info")->assertStatus(410);
-        $this->postJson('/api/v1/public/face-enroll/' . str_repeat('a', 48) . '/info')->assertStatus(410);
-    }
-
     public function test_the_face_page_lists_only_this_organisation_and_bulk_actions_work(): void
     {
         $admin = User::where('username', 'admin_hcmus')->first();

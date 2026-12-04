@@ -708,12 +708,6 @@ export interface FaceStatus {
 
 export const getFaceStatus = () => request<{ success: boolean; data: FaceStatus }>("/student/face");
 
-export function enrollFace(frame: Blob) {
-  const body = new FormData();
-  body.append("frame", frame, "face.jpg");
-  return request<{ success: boolean; message: string }>("/student/face/enroll", { method: "POST", body });
-}
-
 export type ViolationType =
   | "BULK_PASTE"
   | "SYNTHETIC_INPUT"

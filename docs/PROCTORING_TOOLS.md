@@ -61,8 +61,28 @@ Camera, màn hình, camera phụ chạy trên **một đồng hồ chung** (play
 - Văn bản chính sách ở `App\Support\BiometricPolicy` (đổi `VERSION` khi sửa nội dung), trang công khai `/biometric-policy`.
 - **Quản lý khuôn mặt toàn tổ chức** `/admin/faces`: số liệu, tìm kiếm + lọc, xem ảnh, khoá/mở khoá từng người hoặc hàng loạt, xoá, *Khoá tất cả*, cột đồng ý gần nhất.
 - **Yêu cầu đổi khuôn mặt**: sinh viên (ảnh đã khoá) gửi lý do từ phòng chờ → thông báo cho giảng viên/admin → duyệt (mở khoá) hoặc từ chối kèm lý do → thông báo lại sinh viên.
-- **Đăng ký bằng điện thoại**: phòng chờ tạo QR (token dùng một lần, 10 phút) → điện thoại mở `/m/face/{token}`, chụp bằng camera trước, gửi lên → máy tính tự nhận
-  (phòng chờ hỏi trạng thái mỗi 3 giây chỉ trong lúc QR đang mở).
+- **Đăng ký chỉ bằng điện thoại**: phòng chờ không còn nút chụp từ webcam; thiếu ảnh thì tự hiện QR + liên kết sao chép được (token dùng một lần, băm, 15 phút,
+  không cần đăng nhập trên điện thoại) → điện thoại mở `/m/face/{token}` → máy tính tự nhận (phòng chờ hỏi trạng thái mỗi 3 giây chỉ trong lúc QR đang mở).
+  `POST /student/face/enroll` trả `403 phone_only` cho sinh viên.
+- **Trang chụp nhiều góc** (`resources/js/pages/Public/FaceEnroll.tsx`, logic thuần ở `resources/js/lib/face-capture.ts`):
+  - 5 bước × 2 ảnh: nhìn thẳng (|yaw|, |pitch| ≤ 10°), quay trái/phải (|yaw| 15–40°), ngẩng/cúi (|pitch| 10–30°); góc còn lại phải ≤ 15°.
+    Dấu của yaw/pitch theo quy ước camera nên không cố định: bước đầu của mỗi trục nhận cả hai phía, bước thứ hai phải quay ngược phía bước đầu.
+  - Điều kiện tự chụp: đúng một khuôn mặt (MediaPipe chạy `numFaces: 2` để thấy người thứ hai), hai mắt mở (blendshape `eyeBlink*` < 0,5), bề ngang mặt 30–85% khung,
+    mặt không chạm mép, tâm mặt xê dịch < 2,5% giữa hai lần đo, đạt 3 lần đo liên tiếp (~10 lần đo/giây), cách ảnh trước ≥ 0,8 s. Vùng mặt thu nhỏ 96 px phải có
+    độ sáng trung bình 45–225 và phương sai Laplacian ≥ 25 (chống mờ). Các ngưỡng này cần chỉnh theo thử nghiệm trên máy thật.
+  - Cắt quanh khung landmark với lề 45% mỗi phía, tối đa 640 px, JPEG 0,9, trên điện thoại (ảnh gửi đi không bị lật gương; preview thì lật).
+  - MediaPipe: thư viện JS là gói `@mediapipe/tasks-vision` (cùng phiên bản 1.0.1 với client, Vite tách thành chunk riêng chỉ tải ở trang này); wasm lấy từ
+    jsDelivr cùng phiên bản, model `face_landmarker.task` từ storage.googleapis.com. Không chép asset vào `server/public` để image server không phình thêm ~10 MB.
+    Máy chủ không ra được Internet công cộng: đặt `VITE_MEDIAPIPE_BASE` lúc build trỏ tới thư mục tự host chứa `wasm/` và `face_landmarker.task`
+    (có thể lấy từ `client/public/mediapipe` sau `node client/scripts/sync-mediapipe.mjs`). Thử GPU trước, lỗi thì CPU.
+  - Trước khi gửi: hộp thoại chính sách sinh trắc học + ô tick bắt buộc → gửi `frames[]`, `meta`, `agree`, `consent_version` trong một request.
+  - Ngôn ngữ theo `navigator.language` (vi/en), có nút đổi; gửi `Accept-Language` để thông điệp lỗi của API cùng ngôn ngữ.
+- **Máy chủ** (`FaceEnrollPhoneController::submit`, `FaceReference::enrollSet`): 5–12 ảnh, mỗi ảnh qua `/v1/embed` (đúng một mặt, điểm ≥ 0,7); ảnh hỏng bị loại và
+  trả `rejected` (số thứ tự) để chụp lại; cần ≥ 5 ảnh đạt và ≥ 1 ảnh nhìn thẳng. Ảnh nhìn thẳng thẳng nhất → `faces/{id}.jpg`; cả bộ ở `faces/{id}/{n}.jpg`
+  + `set.json` (tư thế, ảnh tham chiếu, embedding chuẩn hoá). Ghi `biometric_consents` (`source = phone-enroll`). Khoá theo người dùng (cache lock) chống gửi trùng.
+- **Agent so nhiều góc**: `GET /api/internal/v1/agent/attempts/{id}/face-embeddings` trả embedding của bộ ảnh (404 khi chỉ có một ảnh).
+  Agent nhúng lại ảnh tham chiếu bằng dịch vụ khuôn mặt hiện tại rồi thêm các embedding đã lưu; similarity của một khung = cosine lớn nhất với các tham chiếu,
+  embedding khác số chiều (đổi model) bị bỏ qua. Core cũ không có endpoint này → agent dùng đúng một ảnh như trước.
 
 ## Thông báo trong hệ thống
 

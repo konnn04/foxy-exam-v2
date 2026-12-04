@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { Check, Lock, LockOpen, ScanFace, Trash2, X } from 'lucide-react';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -42,6 +42,42 @@ interface Props {
   counts: { students: number; enrolled: number; locked: number; pending: number };
   rows: FaceRow[] | RequestRow[];
   listMeta: ListMeta;
+}
+
+const POSE: Record<string, string> = { front: 'Nhìn thẳng', left: 'Trái', right: 'Phải', up: 'Ngẩng lên', down: 'Cúi xuống', tilt: 'Nghiêng' };
+
+/** The reference photo and, for a phone enrolment, every angle of the set (the reference is marked). */
+function FaceGallery({ row }: { row: FaceRow }) {
+  const [images, setImages] = useState<{ n: number; pose: string; best: boolean }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/admin/users/${row.id}/face-images`, { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : { images: [] }))
+      .then((j) => live && setImages(j.images ?? []))
+      .catch(() => live && setImages([]));
+    return () => {
+      live = false;
+    };
+  }, [row.id]);
+
+  return (
+    <div className="space-y-3">
+      <img src={`/admin/users/${row.id}/face-photo`} alt={row.name} className="max-h-[50vh] w-full rounded-lg bg-black object-contain" />
+      {images && images.length > 0 && (
+        <>
+          <p className="text-xs text-muted-foreground">{images.length} ảnh đăng ký từ điện thoại; ảnh viền cam là ảnh tham chiếu.</p>
+          <div className="grid grid-cols-5 gap-2">
+            {images.map((i) => (
+              <a key={i.n} href={`/admin/users/${row.id}/face-images/${i.n}`} target="_blank" rel="noreferrer" className={`overflow-hidden rounded-md border-2 ${i.best ? 'border-orange-500' : 'border-transparent'}`}>
+                <img src={`/admin/users/${row.id}/face-images/${i.n}`} alt={POSE[i.pose] ?? i.pose} loading="lazy" className="aspect-[3/4] w-full bg-black object-cover" />
+                <span className="block truncate bg-black/70 px-1 text-center text-[10px] text-white">{POSE[i.pose] ?? i.pose}</span>
+              </a>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 const STATUS = { PENDING: { label: 'Chờ duyệt', tone: 'warning' }, APPROVED: { label: 'Đã duyệt', tone: 'success' }, REJECTED: { label: 'Từ chối', tone: 'danger' } } as const;
@@ -252,8 +288,8 @@ export default function FacesIndex({ user, teams, tab, counts, rows, listMeta }:
         />
       )}
 
-      <Modal open={photo !== null} onClose={() => setPhoto(null)} width={520} title={photo ? `Khuôn mặt của ${photo.name}` : ''}>
-        {photo && <img src={`/admin/users/${photo.id}/face-photo`} alt={photo.name} className="max-h-[70vh] w-full rounded-lg bg-black object-contain" />}
+      <Modal open={photo !== null} onClose={() => setPhoto(null)} width={640} title={photo ? `Khuôn mặt của ${photo.name}` : ''}>
+        {photo && <FaceGallery row={photo} />}
       </Modal>
     </AdminLayout>
   );

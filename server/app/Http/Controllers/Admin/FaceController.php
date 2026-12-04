@@ -34,10 +34,28 @@ class FaceController extends Controller
         return response(FaceReference::bytes($user), 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=60']);
     }
 
+    /** GET /admin/users/{id}/face-images — the multi-angle set of a phone enrolment (empty for a single photo). */
+    public function images(int $id)
+    {
+        $user = $this->student($id);
+
+        return response()->json(['images' => FaceReference::has($user) ? FaceReference::images($user) : []]);
+    }
+
+    public function image(int $id, int $n)
+    {
+        $user = $this->student($id);
+        $bytes = FaceReference::has($user) ? FaceReference::imageBytes($user, $n) : null;
+        abort_if($bytes === null, 404);
+
+        return response($bytes, 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=60']);
+    }
+
     public function upload(Request $request, int $id)
     {
         $request->validate(['photo' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:5120']]);
         $user = $this->student($id);
+        app()->setLocale('vi');
         $result = FaceReference::enroll($user, (string) file_get_contents($request->file('photo')->getRealPath()));
         if (!$result['ok']) {
             return back()->with('error', $result['message']);
