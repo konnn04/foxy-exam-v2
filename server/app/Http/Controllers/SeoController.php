@@ -15,6 +15,7 @@ class SeoController extends Controller
         '/pricing' => ['monthly', '0.8'],
         '/about' => ['monthly', '0.6'],
         '/download' => ['weekly', '0.7'],
+        '/news' => ['daily', '0.7'],
     ];
 
     /** Areas that must not be crawled even if a link to them leaks somewhere. */
@@ -22,7 +23,10 @@ class SeoController extends Controller
 
     public static function isPublicPath(string $path): bool
     {
-        return isset(self::PUBLIC_PAGES['/' . ltrim($path, '/')]);
+        $path = '/' . ltrim($path, '/');
+
+        // a published post (/news/{slug}); drafts answer 404 anyway
+        return isset(self::PUBLIC_PAGES[$path]) || preg_match('#^/news/[a-z0-9-]{1,160}$#', $path) === 1;
     }
 
     public function robots()
@@ -48,6 +52,10 @@ class SeoController extends Controller
         foreach (self::PUBLIC_PAGES as $path => [$freq, $priority]) {
             $loc = htmlspecialchars(url($path), ENT_XML1 | ENT_QUOTES, 'UTF-8');
             $xml .= "  <url><loc>{$loc}</loc><changefreq>{$freq}</changefreq><priority>{$priority}</priority></url>\n";
+        }
+        foreach (\App\Models\Post::published()->orderByDesc('published_at')->limit(500)->get(['slug', 'updated_at']) as $post) {
+            $loc = htmlspecialchars($post->url(), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $xml .= "  <url><loc>{$loc}</loc><lastmod>{$post->updated_at?->toDateString()}</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>\n";
         }
         $xml .= '</urlset>' . "\n";
 

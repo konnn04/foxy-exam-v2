@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import PublicLayout from '@/layouts/PublicLayout';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useSite } from '@/hooks/use-site';
@@ -9,6 +9,7 @@ import TermsModal from '@/components/public/TermsModal';
 import { DEFAULT_TERMS, hashText } from '@/constants/terms';
 import { Mockup, SectionHead, type MockKind } from '@/components/public/blocks';
 import { shieldsEn, shieldsVi } from '@/constants/landingShields';
+import PostCard, { type PublicPost } from '@/components/public/PostCard';
 import {
   ArrowRight,
   BadgeCheck,
@@ -147,6 +148,7 @@ export default function Landing() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [honeypot, setHoneypot] = useState('');
   const [dashFailed, setDashFailed] = useState(false);
+  const latestPosts = ((usePage().props as { latestPosts?: PublicPost[] }).latestPosts ?? []) as PublicPost[];
 
   const shields = lang === 'en' ? shieldsEn : shieldsVi;
   const dashboard = site.get('media.dashboard');
@@ -516,6 +518,30 @@ export default function Landing() {
           </p>
         </div>
       </section>
+
+      {/* LATEST POSTS */}
+      {latestPosts.length > 0 && (
+        <section className="bg-white py-16 sm:py-24">
+          <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
+            <SectionHead
+              eyebrow={lang === 'vi' ? 'Tin tức' : 'News'}
+              title={lang === 'vi' ? 'Cập nhật mới nhất' : 'Latest updates'}
+              desc={lang === 'vi' ? 'Tin mới, bản phát hành và thông báo từ đội ngũ.' : 'News, releases and announcements from the team.'}
+            />
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              {latestPosts.map((p) => (
+                <PostCard key={p.id} post={p} lang={lang} />
+              ))}
+            </div>
+            <p className="mt-8 text-center">
+              <Link href="/news" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
+                {lang === 'vi' ? 'Xem tất cả tin tức' : 'See all news'}
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* PILOT FORM */}
       <section id="tu-van" className="bg-gradient-to-br from-blue-700 via-blue-800 to-indigo-950 py-16 text-white sm:py-24">
