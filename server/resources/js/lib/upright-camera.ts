@@ -7,15 +7,37 @@ export type Turn = 0 | 90 | -90;
 export type Stance = 'portrait' | 'landscape-left' | 'landscape-right';
 
 const IOS = typeof navigator !== 'undefined' && /iP(hone|ad|od)/.test(navigator.userAgent);
+const FLIP_KEY = 'foxy.upright.flip';
+
+// Browsers disagree on the sign of the gravity axes: start from a guess, then learn it from the phone standing upright
+// (it does while the QR code is scanned): y then points up.
+let axisSign = IOS ? -1 : 1;
+let flipped = (() => {
+  try {
+    return localStorage.getItem(FLIP_KEY) === '1';
+  } catch {
+    return false;
+  }
+})();
+
+/** The candidate says the picture is upside down: turn the other way from now on, remembered on this phone. */
+export function flipTurn(): void {
+  flipped = !flipped;
+  try {
+    localStorage.setItem(FLIP_KEY, flipped ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+}
 
 /**
  * `accelerationIncludingGravity` -> how the phone stands; null while unclear (lying flat, or between two stances).
  * landscape-left = the top of the phone points left (its right edge is up).
  */
 export function stanceFromGravity(x: number, y: number, z: number): Stance | null {
-  // iOS reports the opposite sign of the spec (and of Android)
-  const gx = IOS ? -x : x;
-  const gy = IOS ? -y : y;
+  if (Math.abs(y) > 7 && Math.abs(x) < 2.5 && Math.abs(z) < 7) axisSign = y > 0 ? 1 : -1;
+  const gx = axisSign * x;
+  const gy = axisSign * y;
   if (Math.abs(z) > 8.5) return null;
   if (Math.abs(gx) > 4 && Math.abs(gx) > Math.abs(gy) * 1.3) return gx > 0 ? 'landscape-left' : 'landscape-right';
   if (Math.abs(gy) > 4 && Math.abs(gy) > Math.abs(gx) * 1.3) return 'portrait';
@@ -25,7 +47,7 @@ export function stanceFromGravity(x: number, y: number, z: number): Stance | nul
 /** The turn a portrait frame needs for the phone's stance; front-camera frames are mirrored left-right, so they turn the other way. */
 export function turnFor(stance: Stance, framePortrait: boolean, front: boolean): Turn {
   if (!framePortrait || stance === 'portrait') return 0;
-  const t: Turn = stance === 'landscape-left' ? -90 : 90;
+  const t: Turn = (stance === 'landscape-left') !== flipped ? -90 : 90;
   return front ? (-t as Turn) : t;
 }
 

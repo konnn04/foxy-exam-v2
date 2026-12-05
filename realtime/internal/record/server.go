@@ -380,7 +380,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 			OrgID int64 `json:"oid"`
 		}
 		_ = json.Unmarshal([]byte(ev.Participant.Metadata), &meta)
-		if _, err := s.startRecording(ctx, eid, aid, meta.OrgID, kind); err != nil {
+		if _, err := s.startRecordingTrack(ctx, eid, aid, meta.OrgID, kind, "", "", ev.Track.Sid); err != nil {
 			s.log.Warn("start recording failed", "exam", eid, "attempt", aid, "kind", kind, "err", err)
 		}
 	case "egress_ended":
@@ -399,27 +399,48 @@ func (s *Server) startRecording(ctx context.Context, examID, attemptID, orgID in
 // startRecordingIn records one participant. room / identity default to the candidate's own (exam room, attempt-N);
 // the phone camera passes its private room and identity "phone".
 func (s *Server) startRecordingIn(ctx context.Context, examID, attemptID, orgID int64, kind, room, identity string) (Recording, error) {
-	if cur, err := s.db.Active(ctx, attemptID, kind); err == nil {
-		return cur, nil // idempotent: reconnects republish tracks
-	}
-	now := s.cfg.Now()
-	id := newID()
-	ext, mime, source := "webm", "video/webm", SourceCamera // track egress: VP8 copied into WebM, Opus into OGG
-	switch kind {
-	case KindScreen:
-		source = SourceScreen
-	case KindAudio:
-		ext, mime, source = "ogg", "audio/ogg", SourceMicrophone
-	}
-	key := fmt.Sprintf("recordings/%d/%d/%s-%d.%s", examID, attemptID, kind, now.Unix(), ext)
-	rec := Recording{ID: id, ExamID: examID, AttemptID: attemptID, OrgID: orgID, Kind: kind, ObjectKey: key, Mime: mime, StartedAt: now.UnixMilli(), CreatedAt: now.UnixMilli()}
+	return s.startRecordingTrack(ctx, examID, attemptID, orgID, kind, room, identity, "")
+}
 
+// startRecordingTrack: `sid` is the published track when the caller knows it (the webhook), else it is looked up.
+// The same track again (a repeated webhook, a second start) keeps the running recording. A different track means the
+// participant reconnected: the old egress follows a track that is gone, so a new recording starts for the new one and
+// the session plays as recording - gap - recording.
+func (s *Server) startRecordingTrack(ctx context.Context, examID, attemptID, orgID int64, kind, room, identity, sid string) (Recording, error) {
 	if room == "" {
 		room = fmt.Sprintf("exam-%d", examID)
 	}
 	if identity == "" {
 		identity = fmt.Sprintf("attempt-%d", attemptID)
 	}
+	source := SourceCamera
+	switch kind {
+	case KindScreen:
+		source = SourceScreen
+	case KindAudio:
+		source = SourceMicrophone
+	}
+	if sid == "" {
+		sid, _ = s.eg.TrackSID(ctx, room, identity, source)
+	}
+	if cur, err := s.db.Active(ctx, attemptID, kind); err == nil {
+		if cur.TrackSID == "" || sid == "" || cur.TrackSID == sid {
+			return cur, nil
+		}
+		if err := s.eg.Stop(ctx, cur.EgressID); err != nil {
+			s.log.Info("old egress already gone", "egress", cur.EgressID, "err", err)
+		}
+		_ = s.db.Finish(ctx, cur.ID, StatusRecording, "", "", 0, 0, s.cfg.Now().UnixMilli()) // ended: its egress_ended webhook completes it
+	}
+	now := s.cfg.Now()
+	id := newID()
+	ext, mime := "webm", "video/webm" // track egress: VP8 copied into WebM, Opus into OGG
+	if kind == KindAudio {
+		ext, mime = "ogg", "audio/ogg"
+	}
+	key := fmt.Sprintf("recordings/%d/%d/%s-%d.%s", examID, attemptID, kind, now.Unix(), ext)
+	rec := Recording{ID: id, ExamID: examID, AttemptID: attemptID, OrgID: orgID, Kind: kind, ObjectKey: key, Mime: mime, StartedAt: now.UnixMilli(), CreatedAt: now.UnixMilli(), TrackSID: sid}
+
 	egressID, err := s.eg.StartTrack(ctx, room, identity, source, key)
 	if err != nil {
 		rec.Status, rec.Error = StatusFailed, err.Error()

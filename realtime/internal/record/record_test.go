@@ -124,6 +124,16 @@ type fakeEgress struct {
 	started []startCall
 	stopped []string
 	fail    error
+	sid     string
+}
+
+func (f *fakeEgress) TrackSID(_ context.Context, room, identity, source string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sid == "" {
+		return "TR_1", nil
+	}
+	return f.sid, nil
 }
 
 func (f *fakeEgress) StartTrack(_ context.Context, room, identity, source string, path string) (string, error) {
@@ -176,10 +186,32 @@ func (r *rig) webhook(t *testing.T, ev map[string]any, signedWith string) int {
 }
 
 func trackPublished(room, identity, source string) map[string]any {
+	return trackPublishedSid(room, identity, source, "TR_1")
+}
+
+func trackPublishedSid(room, identity, source, sid string) map[string]any {
 	return map[string]any{
 		"event": "track_published", "room": map[string]any{"name": room},
 		"participant": map[string]any{"identity": identity, "metadata": `{"oid":4}`},
-		"track":       map[string]any{"sid": "TR_1", "type": "VIDEO", "source": source},
+		"track":       map[string]any{"sid": sid, "type": "VIDEO", "source": source},
+	}
+}
+
+func TestReconnectWithANewTrackStartsANewRecording(t *testing.T) {
+	r := newRig(t, nil)
+	r.webhook(t, trackPublishedSid("exam-2", "attempt-5", "CAMERA", "TR_1"), lkSecret)
+	r.webhook(t, trackPublishedSid("exam-2", "attempt-5", "CAMERA", "TR_1"), lkSecret) // the same webhook again
+	if len(r.eg.started) != 1 {
+		t.Fatalf("same track: want 1 egress, got %d", len(r.eg.started))
+	}
+	r.now = r.now.Add(time.Minute)
+	r.webhook(t, trackPublishedSid("exam-2", "attempt-5", "CAMERA", "TR_2"), lkSecret) // reconnected
+	if len(r.eg.started) != 2 || len(r.eg.stopped) != 1 {
+		t.Fatalf("new track: want a 2nd egress and the old one stopped, got %d started %v stopped", len(r.eg.started), r.eg.stopped)
+	}
+	list, _ := r.srv.db.ListByAttempt(context.Background(), 2, 5)
+	if len(list) != 2 || list[0].EndedAt == 0 || list[1].TrackSID != "TR_2" {
+		t.Fatalf("want the first recording ended and the second on TR_2: %+v", list)
 	}
 }
 

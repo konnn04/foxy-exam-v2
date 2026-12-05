@@ -21,6 +21,7 @@ export const EVIDENCE_SOURCE: Partial<Record<ViolationType, "screen" | "camera">
   LOOKING_AWAY: "camera",
   GAZE_AWAY: "camera",
   FACE_TOO_FAR: "camera",
+  FACE_NOT_LIVE: "camera",
 };
 
 const MAX_WIDTH = 1280;
@@ -152,9 +153,11 @@ export async function shootClip(rt: RealtimeClient, type: ViolationType, at: num
     console.warn(`[evidence] clip ${type}: none taken (recorder young, gap <15s, or no source running)`);
     return;
   }
-  const [camera, screen] = await Promise.all([clip.camera ? rt.uploadEvidence(clip.camera) : null, clip.screen ? rt.uploadEvidence(clip.screen) : null]);
-  const clips = { ...(camera ? { camera } : {}), ...(screen ? { screen } : {}) };
-  if (!camera && !screen) {
+  const [camera, screen, phone] = await Promise.all(
+    (["camera", "screen", "phone"] as const).map((k) => (clip[k] ? rt.uploadEvidence(clip[k]!) : null)),
+  );
+  const clips = { ...(camera ? { camera } : {}), ...(screen ? { screen } : {}), ...(phone ? { phone } : {}) };
+  if (!camera && !screen && !phone) {
     console.warn(`[evidence] clip ${type}: recorded but upload failed`);
     return;
   }

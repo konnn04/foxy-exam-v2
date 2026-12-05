@@ -1,8 +1,15 @@
 # GPU override for a machine with an NVIDIA card (needs the NVIDIA driver + nvidia-container-toolkit on the host):
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 # Without this file everything runs on the CPU. Check /health of each service: "device": "cuda".
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   face-service:
+    logging: *logging
     build:
       context: ./face-service
       args:
@@ -12,6 +19,7 @@ services:
     gpus: all
 
   object-service:
+    logging: *logging
     build:
       context: ./object-service
       args:

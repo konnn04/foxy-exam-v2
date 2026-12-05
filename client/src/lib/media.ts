@@ -82,9 +82,9 @@ export function getMediaProfile(): MediaProfile {
 }
 
 /** The violation-clip recorder's scaled-down copy of a live track: never above the live quality, capped for upload size. */
-export function clipProfile(source: "camera" | "screen"): { constraints: MediaTrackConstraints; bitrate: number } {
-  const live = getMediaProfile()[source];
-  const cap = source === "camera" ? { w: 640, h: 360, fps: 10, bitrate: 300_000 } : { w: 1280, h: 720, fps: 5, bitrate: 450_000 };
+export function clipProfile(source: "camera" | "screen" | "phone"): { constraints: MediaTrackConstraints; bitrate: number } {
+  const live = getMediaProfile()[source === "screen" ? "screen" : "camera"];
+  const cap = source !== "screen" ? { w: 640, h: 360, fps: 10, bitrate: 300_000 } : { w: 1280, h: 720, fps: 5, bitrate: 450_000 };
   const fps = Math.min(cap.fps, live.fps);
   return {
     constraints: { width: { ideal: Math.min(cap.w, live.width) }, height: { ideal: Math.min(cap.h, live.height) }, frameRate: { ideal: fps, max: fps } },
@@ -155,7 +155,7 @@ export const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { echo
 /** Thrown when the student picked a window or a browser tab instead of the whole screen. */
 export class WrongSurfaceError extends Error {
   constructor() {
-    super("Hãy chọn “Toàn màn hình” (Entire screen), không chia sẻ một cửa sổ hay tab.");
+    super(translate("media.wrongSurface"));
     this.name = "WrongSurfaceError";
   }
 }

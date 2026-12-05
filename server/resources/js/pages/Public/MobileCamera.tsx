@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { Check, CheckCircle2, Compass, Grid3x3, Hand, Laptop, Loader2, Lock, MonitorOff, PowerOff, RotateCw, ScanSearch, SwitchCamera, TriangleAlert, User, Video, X, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { createUpright, stanceFromGravity, type Stance, type Turn, type Upright } from '@/lib/upright-camera';
+import { createUpright, flipTurn, stanceFromGravity, type Stance, type Turn, type Upright } from '@/lib/upright-camera';
 
 type Phase = 'intro' | 'starting' | 'live' | 'ended' | 'error';
 
@@ -527,6 +527,15 @@ export default function MobileCamera({ token }: { token: string }) {
               )}
               </World>
             </div>
+          )}
+          {phase === 'live' && turn !== 0 && (
+            <button
+              type="button"
+              onClick={flipTurn}
+              className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/75 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              <RotateCw className="size-3.5" /> Hình bị ngược? Lật 180°
+            </button>
           )}
         </div>
         {phase !== 'live' && phase !== 'starting' && <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/90" />}

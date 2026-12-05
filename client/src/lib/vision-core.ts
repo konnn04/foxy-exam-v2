@@ -118,7 +118,7 @@ export function attention(r: FrameReading): number {
 
 // ---------------------------------------------------------------------------------------------
 
-export type VisionEventKind = "NO_FACE_DETECTED" | "MULTIPLE_PEOPLE" | "LOOKING_AWAY" | "GAZE_AWAY" | "FACE_TOO_FAR";
+export type VisionEventKind = "NO_FACE_DETECTED" | "MULTIPLE_PEOPLE" | "LOOKING_AWAY" | "GAZE_AWAY" | "FACE_TOO_FAR" | "FACE_NOT_LIVE";
 
 export interface VisionEvent {
   kind: VisionEventKind;
@@ -134,6 +134,7 @@ export const RULES: Record<VisionEventKind, { after: number; severity: VisionEve
   LOOKING_AWAY: { after: 6, severity: "LOW", cooldown: 45, message: "Quay đầu ra ngoài màn hình quá lâu" },
   GAZE_AWAY: { after: 4, severity: "LOW", cooldown: 40, message: "Mắt liếc ra ngoài màn hình" },
   FACE_TOO_FAR: { after: 8, severity: "LOW", cooldown: 60, message: "Ngồi quá xa camera" },
+  FACE_NOT_LIVE: { after: 90, severity: "MEDIUM", cooldown: 180, message: "Khuôn mặt không chớp mắt suốt 90 giây" },
 };
 
 /** Feeds frame readings in, emits an event when a condition has lasted long enough (once per cooldown). */
@@ -143,7 +144,7 @@ export class AttentionTracker {
 
   /** @param t seconds (monotonic) */
   update(r: FrameReading, t: number): VisionEvent[] {
-    const active: Record<VisionEventKind, boolean> = {
+    const active: Partial<Record<VisionEventKind, boolean>> = {
       NO_FACE_DETECTED: r.faces === 0,
       MULTIPLE_PEOPLE: r.faces > 1,
       LOOKING_AWAY: r.faces === 1 && headAway(r),
@@ -167,6 +168,67 @@ export class AttentionTracker {
       }
     }
     return out;
+  }
+}
+
+// ---------------------------------------------------------------- liveness during the exam
+
+const STILL_DEG = 1.5;
+const STILL_RATIO = 0.01;
+
+/**
+ * Every frame of the exam: a live face blinks (several times a minute, even when concentrating) and never holds
+ * perfectly still. Time counts only while exactly one face with open eyes is in view (sunglasses, a hand or nobody
+ * judge nothing). No blink for `FACE_NOT_LIVE.after` s is reported; a face that also did not move at all is HIGH: a photo.
+ * A blink is a dip of both eyes (>= 0.45) and back (<= 0.25): low enough to be caught at 5 analysed frames a second.
+ */
+export class LiveFaceWatch {
+  private faceTime = 0;
+  private last: number | null = null;
+  private dipped = false;
+  private lastEmit = -Infinity;
+  private range = { yaw: [Infinity, -Infinity], pitch: [Infinity, -Infinity], ratio: [Infinity, -Infinity] };
+
+  /** @param t seconds (monotonic) */
+  update(r: FrameReading, t: number): VisionEvent | null {
+    const dt = this.last === null ? 0 : Math.min(1, Math.max(0, t - this.last));
+    this.last = t;
+    if (r.faces !== 1) return null;
+    if (r.eyesClosed >= 0.45) {
+      this.dipped = true;
+      return null;
+    }
+    if (r.eyesClosed > 0.25) return null;
+    if (this.dipped) {
+      this.dipped = false;
+      this.reset();
+      return null;
+    }
+    this.faceTime += dt;
+    this.widen("yaw", r.yaw);
+    this.widen("pitch", r.pitch);
+    this.widen("ratio", r.faceRatio);
+    const rule = RULES.FACE_NOT_LIVE;
+    if (this.faceTime < rule.after || t - this.lastEmit < rule.cooldown) return null;
+    const span = (k: keyof typeof this.range) => this.range[k][1] - this.range[k][0];
+    const still = span("yaw") < STILL_DEG && span("pitch") < STILL_DEG && span("ratio") < STILL_RATIO;
+    const seconds = Math.round(this.faceTime);
+    this.lastEmit = t;
+    this.reset();
+    return still
+      ? { kind: "FACE_NOT_LIVE", severity: "HIGH", message: `Khuôn mặt bất động và không chớp mắt suốt ${seconds} giây (có thể là ảnh)`, seconds }
+      : { kind: "FACE_NOT_LIVE", severity: rule.severity, message: rule.message, seconds };
+  }
+
+  private widen(k: "yaw" | "pitch" | "ratio", x: number) {
+    const r = this.range[k];
+    r[0] = Math.min(r[0], x);
+    r[1] = Math.max(r[1], x);
+  }
+
+  private reset() {
+    this.faceTime = 0;
+    this.range = { yaw: [Infinity, -Infinity], pitch: [Infinity, -Infinity], ratio: [Infinity, -Infinity] };
   }
 }
 

@@ -199,5 +199,10 @@
   "main.state.open": "Open",
   "main.state.missed": "Missed",
   "main.state.score": "{n} pts",
-  "main.state.submitted": "Submitted"
+  "main.state.submitted": "Submitted",
+  "main.history.stInProgress": "In progress",
+  "main.history.stSubmitted": "Submitted",
+  "main.history.stGraded": "Graded",
+  "main.profile.stats": "Exam statistics",
+  "main.profile.avgScore": "Average score"
 }

@@ -27,6 +27,14 @@ final class IdentityCheck
         return trim((string) config('services.ai_face.url')) !== '';
     }
 
+    /** The agent saw another face during the exam: a re-entry must match again. */
+    public static function forget(?Exam $exam, ?User $user): void
+    {
+        if ($exam && $user) {
+            Cache::forget(self::key($exam, $user));
+        }
+    }
+
     public static function passed(Exam $exam, User $user): bool
     {
         return (bool) (Cache::get(self::key($exam, $user))['match'] ?? false);

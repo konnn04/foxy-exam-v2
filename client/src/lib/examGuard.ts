@@ -1,3 +1,4 @@
+import { diag } from "./diag";
 import { collectEvidence, evidenceDue, EVIDENCE_SOURCE, shootClip, type EvidenceSet } from "./evidence";
 import { clipRecorderActive } from "./clipRecorder";
 import { SpeechDetector } from "./speech";
@@ -16,6 +17,7 @@ import {
   screenCount,
   drainKeylog,
   getSnapshot,
+  killProcess,
   onMonitor,
   startMonitor,
   stopMonitor,
@@ -273,6 +275,11 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
         if (p.running.length > 0) {
           const names = [...new Set(p.running.map((x) => x.name))].join(", ");
           record("BANNED_APP", "HIGH", `Đang chạy ứng dụng bị cấm: ${names}`, { processes: p.running });
+          // closed on the spot: the violation is already recorded, the app must not keep running during the exam
+          void Promise.all(p.running.map((x) => killProcess(x.pid).then((ok) => ({ name: x.name, ok })).catch(() => ({ name: x.name, ok: false })))).then((res) => {
+            rt?.emit("log", { msg: "banned_app_killed", apps: res });
+            diag(`banned apps closed: ${res.map((r) => `${r.name}=${r.ok ? "ok" : "denied"}`).join(", ")}`);
+          });
         }
       }),
     );

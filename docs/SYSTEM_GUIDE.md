@@ -243,7 +243,8 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Hành vi | Điều kiện | Vi phạm |
 |---|---|---|
 | Rời khỏi camera | Không thấy mặt 5 s | `NO_FACE_DETECTED` (MEDIUM) |
-| Có người khác | Khi bật nhận diện vật cấm: agent AI đếm người bằng YOLO (`person`, cả dáng người) trên camera chính, ≥ 2 người ở 2/3 khung; che mặt hay quay lưng vẫn bị đếm. Không bật nhận diện vật cấm thì dùng số khuôn mặt MediaPipe (hơn 1 mặt trong 2 s) | `MULTIPLE_PEOPLE` (HIGH) |
+| Có người khác | Hai cách chạy song song, cách nào thấy trước thì báo: MediaPipe trên máy thí sinh đếm khuôn mặt (hơn 1 mặt trong 2 s), và agent AI đếm người bằng YOLO (`person`, cả dáng người) trên camera chính, ≥ 2 người ở 2/3 khung, che mặt hay quay lưng vẫn bị đếm. Agent đếm người ở mọi bài thi bật camera, kể cả khi không bật nhận diện vật cấm | `MULTIPLE_PEOPLE` (HIGH) |
+| Khuôn mặt không phải người thật | Mỗi khung MediaPipe: chỉ tính giờ khi có đúng 1 mặt, mắt mở; 90 s không chớp mắt lần nào thì báo. Mặt còn bất động hoàn toàn (đầu lệch < 1,5°, khoảng cách không đổi) thì là HIGH: nghi ảnh. Đeo kính râm, che mắt, vắng mặt thì không tính | `FACE_NOT_LIVE` (MEDIUM / HIGH) |
 | Quay đầu đi chỗ khác | Lệch > 25° ngang hoặc > 20° dọc trong 6 s | `LOOKING_AWAY` (LOW) |
 | Liếc mắt | Đầu thẳng nhưng mắt lệch (blendshape > 0,45) trong 4 s | `GAZE_AWAY` (LOW) |
 | Ngồi quá xa | Mặt chiếm < 14% khung hình trong 8 s | `FACE_TOO_FAR` (LOW) |
@@ -268,7 +269,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Đổi sang camera trước | Chặn đổi camera khi đang thi | `CAMERA_TAMPERED` |
 | Xoay dọc, đặt nằm phẳng | Cảm biến hướng (beta/gamma) | `PHONE_ORIENTATION_INVALID` |
 | Cầm lên, di chuyển điện thoại | Gia tốc kế: độ rung > 0,6 m/s² trong 1,5 s | `PHONE_MOVED`, che bài tới khi kiểm tra lại góc đặt |
-| Có người khác ở góc phụ | Agent AI đếm người trên camera điện thoại | `MULTIPLE_PEOPLE` |
+| Có người khác ở góc phụ | Agent AI đếm người trên camera điện thoại (mọi bài thi có camera phụ, không cần bật vật cấm ở camera phụ) | `MULTIPLE_PEOPLE` |
 | Camera phụ bị xoay lệch dần | Agent AI không còn thấy cả người lẫn laptop ở 4/5 khung | `PHONE_ORIENTATION_INVALID` |
 | Không chịu nhìn camera phụ khi được yêu cầu | Kiểm tra ngẫu nhiên: lần đầu sau 6–14 phút, sau đó mỗi 8–18 phút; nhìn camera phụ 10 s, dưới 40% khung đạt là trượt | `SPOT_CHECK_FAILED` |
 
@@ -366,6 +367,8 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC. Riêng vật cấm, 
   - Khi agent AI phát hiện, máy chủ ra lệnh `CLIP` cho app.
   - Giám thị còn cắt được clip tới 120 s từ bản ghi đầy đủ (ffmpeg trên dịch vụ record).
 - **Ghi hình:** Track Egress chép nguyên luồng VP8 thành `.webm` cho camera, màn hình và camera điện thoại. Trình phát đồng bộ cả ba nguồn trên một đồng hồ chung.
+  - Mất kết nối rồi vào lại: app phát lại track mới, dịch vụ record so mã track (`track_sid`) và mở bản ghi mới cho track đó. Một phiên có thể gồm nhiều đoạn; thanh tua tô xanh phần có hình, đỏ phần mất kết nối. Khi phát tới khoảng trống, khung hiện "Mất kết nối · có hình lại sau N giây" rồi tự chuyển sang đoạn sau.
+  - Clip vi phạm (5 s trước, 5 s sau) quay cả camera chính, màn hình và camera điện thoại (luồng điện thoại nhận qua LiveKit).
 - **Mã hoá sau thi:** AES-256-GCM theo khối 64 KB (vẫn tua được), mỗi kỳ thi một khoá, khoá bọc bằng `RECORD_SEAL_KEY`. Bản gốc bị xoá; xem qua link có chữ ký, hết hạn sau 15 phút. **Mất `RECORD_SEAL_KEY` là mất dữ liệu.**
 - **Chuỗi băm:** mỗi vi phạm lưu `sha256(hash trước | phiên | loại | mức | thời điểm | id sự kiện)`. `GET /admin/attempts/{id}/verify-chain` cho biết dòng đầu tiên bị sửa hoặc xoá. Phần chi tiết, kết quả duyệt và clip không nằm trong chuỗi, vì chúng được phép thay đổi hợp lệ.
 
@@ -378,11 +381,14 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC. Riêng vật cấm, 
   - `WARN`: banner nhắc nhở, kèm tin nhắn chat.
   - `PAUSE` / `RESUME`: che hoặc mở bài.
   - `AI_LOCK` / `AI_UNLOCK`: chỉ core gửi theo báo của agent AI (vật cấm trong khung hình); ô thí sinh hiện "Đang khoá: phát hiện vật cấm".
+  - `ID_LOCK`: core gửi khi agent báo `FACE_MISMATCH`. Bài bị che tới khi thí sinh bấm "Xác thực lại" và khuôn mặt khớp người đã đăng ký.
   - Xin danh sách tiến trình, tắt một tiến trình.
   - Chat hai chiều.
   - Kết thúc một lượt hoặc cả kỳ thi.
   - Lệnh nằm trong Redis tới khi app xác nhận, nên mất mạng vẫn không mất lệnh.
 - **Trang phiên thi:** dòng thời gian vi phạm, ảnh, clip, trình phát đồng bộ, thông tin thiết bị, lịch sử precheck, cảnh báo dùng chung máy, kiểm tra chuỗi băm, xuất CSV (vi phạm, op-log, chat), in báo cáo.
+- **Cảnh báo thông minh:** không phải sự kiện nào cũng làm phiền giám thị. Thẻ cảnh báo (góc phải dưới, mỗi thí sinh một thẻ) chỉ hiện khi vi phạm mức Cao/Nghiêm trọng hoặc khi một thí sinh có từ 3 vi phạm trong 1 phút; thẻ cập nhật số lần thay vì chồng thêm. Kèm âm báo, và thông báo của trình duyệt khi giám thị đang ở tab khác. Mọi sự kiện vẫn có trong "Luồng sự kiện".
+- **Ô thí sinh trên lưới:** video trực tiếp (camera hoặc màn hình, đổi bằng nút ở thanh công cụ), trạng thái, số vi phạm (huy hiệu đỏ), khoá AI đang bật, tiến độ từng câu, thao tác/phút, các chỉ số realtime (cửa sổ, toàn màn hình, CPU/RAM). Nút "Nhắc" và "Chat" để ngoài; "Tạm dừng" và "Đình chỉ" trong menu ⋯.
 - **Báo cáo kỳ thi:** điểm, trạng thái ("Vắng thi", "Hết giờ, tự thu"), heatmap thao tác, xuất CSV.
 
 ---
@@ -441,6 +447,11 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC. Riêng vật cấm, 
   - AI: `AI_ENFORCE`, `AI_FACE_URL`, `AI_OBJECT_URL`, `AI_AGENT_URL`, `AI_TOKEN`.
   - Realtime và ghi hình: `RT_JWT_SECRET`, `RT_INTERNAL_SECRET`, `RECORD_SEAL_KEY`, `RECORD_RETENTION_DAYS`.
   - Sinh trắc học: `BIOMETRIC_CONSENT_REQUIRED`.
+- **Dung lượng đĩa:**
+  - Log container được xoay vòng (`json-file`, 10 MB × 3 file mỗi service) trong mọi file compose.
+  - Image không mang theo bộ biên dịch hay cache pip/apt.
+  - Cache build và image cũ trên máy chủ: bật **Docker cleanup** trong cài đặt server của Coolify (ngưỡng ổ đĩa), hoặc chạy định kỳ `docker builder prune -af --filter until=72h && docker image prune -af --filter until=72h`.
+  - Video: `RECORD_RETENTION_DAYS` xoá bản ghi cũ.
 - **Kiểm tra sức khoẻ:** `/up` (Laravel), `/admin/platform/health` (DB, cache, storage, realtime, record, từng dịch vụ AI).
 
 ---

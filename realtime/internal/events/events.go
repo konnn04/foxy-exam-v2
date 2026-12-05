@@ -34,6 +34,7 @@ var ViolationTypes = map[string]bool{
 	// phone camera, machine environment and server-side types (kept in step with server/app/Support/ViolationCatalog.php)
 	"PHONE_SCREEN_OFF": true, "PHONE_ORIENTATION_INVALID": true, "PHONE_MOVED": true, "CAMERA_TAMPERED": true,
 	"VIRTUAL_MACHINE": true, "VIRTUAL_CAMERA": true, "REMOTE_SESSION": true, "IP_CHANGED": true, "DEVICE_RESTARTED": true,
+	"FACE_NOT_LIVE": true,
 }
 
 var Severities = map[string]bool{"LOW": true, "MEDIUM": true, "HIGH": true, "CRITICAL": true}
@@ -159,6 +160,8 @@ var CommandTypes = map[string]bool{
 	"CLIP": true, // a server-side detector (AI agent) found a violation: cut the client's buffered clip now
 	// a prohibited object is in view: cover the paper until AI_UNLOCK (refreshed while it lasts)
 	"AI_LOCK": true, "AI_UNLOCK": true,
+	// the AI saw a face that is not the enrolled one: cover the paper until the candidate verifies again
+	"ID_LOCK": true,
 }
 
 // ValidCommand checks a command from the core: a known type, an id, and fields within bounds.

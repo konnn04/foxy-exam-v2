@@ -19,7 +19,7 @@ Nguồn sự thật: `server/app/Support/ViolationCatalog.php` (phân loại duy
 | `APP_NOT_ALLOWED` | MEDIUM | như trên | Có danh sách phần mềm được phép và app đang dùng không nằm trong đó |
 | `SYSTEM_SHORTCUT` | LOW (đã chặn) / MEDIUM | Rust keyboard hook | Alt+Tab, phím Windows, Ctrl+Esc… |
 | `SYNTHETIC_INPUT` | HIGH | Rust keyboard hook | Phím do phần mềm giả lập (cờ injected) |
-| `BANNED_APP` | HIGH | Rust quét tiến trình mỗi 1,5 s | Tiến trình nằm trong danh sách cấm (OBS, AnyDesk, TeamViewer, Discord…) |
+| `BANNED_APP` | HIGH | Rust quét tiến trình mỗi 1,5 s | Tiến trình nằm trong danh sách cấm (OBS, AnyDesk, TeamViewer, Discord…). Trong giờ thi app tự đóng tiến trình ngay khi thấy (ghi lại đóng được hay bị từ chối quyền) |
 | `MULTIPLE_MONITORS` | HIGH | Rust displays + thiết bị | Nhiều hơn 1 màn hình, kể cả nhân bản hoặc màn ảo |
 | `CAPTURE_DEVICE` | HIGH | Rust SetupAPI | Capture card / thiết bị video-in (Elgato, AVerMedia, HDMI capture…) |
 | `MULTIPLE_KEYBOARDS` | MEDIUM | Rust thiết bị | Nhiều hơn 1 bàn phím ngoài (theo VID:PID) |
@@ -37,12 +37,13 @@ Nguồn sự thật: `server/app/Support/ViolationCatalog.php` (phân loại duy
 | Loại | Mức | Cơ chế | Điều kiện |
 |---|---|---|---|
 | `NO_FACE_DETECTED` | MEDIUM | MediaPipe trên máy | Không thấy khuôn mặt liên tục 5 s (báo lại sau 30 s) |
-| `MULTIPLE_PEOPLE` | HIGH | Agent AI (YOLO) / MediaPipe | Bật nhận diện vật cấm: ≥ 2 người (`person`, cả dáng người) ở 2/3 khung trên camera chính hoặc camera phụ, che mặt vẫn bị đếm. Không bật: hơn 1 khuôn mặt liên tục 2 s (báo lại sau 30 s) |
+| `MULTIPLE_PEOPLE` | HIGH | Agent AI (YOLO) + MediaPipe | Agent: ≥ 2 người (`person`, cả dáng người) ở 2/3 khung trên camera chính hoặc camera phụ, che mặt vẫn bị đếm; chạy ở mọi bài thi có camera. Máy thí sinh: hơn 1 khuôn mặt liên tục 2 s (báo lại sau 30 s). Server gộp hai nguồn trong 15 s |
+| `FACE_NOT_LIVE` | MEDIUM / HIGH | MediaPipe (mỗi khung) | 90 s có đúng 1 mặt, mắt mở mà không chớp lần nào. HIGH khi mặt còn bất động hoàn toàn (nghi ảnh). Báo lại sau 180 s |
 | `LOOKING_AWAY` | LOW | MediaPipe (hướng đầu) | Đầu lệch > 25° ngang / 20° dọc trong 6 s (báo lại sau 45 s) |
 | `GAZE_AWAY` | LOW | MediaPipe (ánh mắt) | Đầu thẳng nhưng mắt liếc ra ngoài (> 0,45) trong 4 s, ghi hướng liếc (báo lại sau 40 s) |
 | `SPOT_CHECK_FAILED` | MEDIUM | Kiểm tra ngẫu nhiên camera phụ | Được yêu cầu nhìn camera điện thoại 10 s nhưng dưới 40% khung hình nhìn vào |
 | `FACE_TOO_FAR` | LOW | MediaPipe | Khuôn mặt chiếm < 14% chiều ngang khung trong 8 s (báo lại sau 60 s) |
-| `FACE_MISMATCH` | HIGH | Supervisor agent + dịch vụ khuôn mặt (mỗi giây 1 khung hình) | Khuôn mặt khác ảnh sinh trắc đã đăng ký (cosine < 0,35) ở 3 trong 5 khung hình một mặt gần nhất; báo lại sau 120 s |
+| `FACE_MISMATCH` | HIGH | Supervisor agent + dịch vụ khuôn mặt (mỗi giây 1 khung hình) | Khuôn mặt khác ảnh sinh trắc đã đăng ký (cosine < 0,35) ở 3 trong 5 khung hình một mặt gần nhất; báo lại sau 120 s. Bài bị che ngay (lệnh `ID_LOCK`), thí sinh bấm "Xác thực lại": khuôn mặt khớp thì mở. Kết quả đối chiếu ở phòng chờ cũng bị xoá, vào lại phải đối chiếu lại |
 | `PROHIBITED_DEVICE` | HIGH | Supervisor agent + dịch vụ vật thể (mỗi giây 1 khung hình, camera chính và camera phụ) | Cùng một vật cấm (điện thoại, laptop, sách, điều khiển, TV) ở 2 trong 3 khung hình gần nhất; báo lại sau 60 s mỗi vật; chưa nhận diện được tai nghe |
 
 ## Đã khai báo nhưng chưa có cơ chế phát

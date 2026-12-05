@@ -39,6 +39,7 @@ export const VIOLATION_LABEL: Record<string, string> = {
   SPEECH_DETECTED: 'Phát hiện tiếng nói',
   MANUAL: 'Giám thị ghi nhận',
   FACE_TOO_FAR: 'Ngồi quá xa camera',
+  FACE_NOT_LIVE: 'Khuôn mặt không chớp mắt / bất động (nghi ảnh)',
   CAMERA_LOST: 'Mất camera',
   SCREEN_SHARE_STOPPED: 'Dừng chia sẻ màn hình',
   OFFLINE_TOO_LONG: 'Mất kết nối quá lâu',
@@ -68,7 +69,7 @@ export const DETAIL_LABEL: Record<string, string> = {
 export const detailLabel = (k: string) => DETAIL_LABEL[k] ?? k;
 
 /** Violations that depend on AI / probability and wait for a proctor; everything else is confirmed on arrival. */
-export const NEEDS_REVIEW = ['FACE_MISMATCH', 'MULTIPLE_PEOPLE', 'NO_FACE_DETECTED', 'LOOKING_AWAY', 'GAZE_AWAY', 'FACE_TOO_FAR', 'PROHIBITED_DEVICE', 'SPOT_CHECK_FAILED', 'SPEECH_DETECTED'];
+export const NEEDS_REVIEW = ['FACE_MISMATCH', 'MULTIPLE_PEOPLE', 'NO_FACE_DETECTED', 'LOOKING_AWAY', 'GAZE_AWAY', 'FACE_TOO_FAR', 'PROHIBITED_DEVICE', 'SPOT_CHECK_FAILED', 'SPEECH_DETECTED', 'FACE_NOT_LIVE'];
 export const violationLabel = (t?: string) => (t && VIOLATION_LABEL[t]) || t || 'Vi phạm';
 
 /** Groups used by the "Vi phạm theo loại" donut. */

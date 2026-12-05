@@ -89,6 +89,7 @@
   "violation.LOOKING_AWAY": "Quay mặt khỏi màn hình",
   "violation.GAZE_AWAY": "Mắt nhìn lệch khỏi màn hình",
   "violation.FACE_TOO_FAR": "Ngồi quá xa camera",
+  "violation.FACE_NOT_LIVE": "Khuôn mặt không chớp mắt / bất động",
   "violation.PROHIBITED_DEVICE": "Phát hiện vật cấm qua camera",
   "violation.SPOT_CHECK_FAILED": "Không qua kiểm tra camera phụ",
   "violation.PHONE_DISCONNECTED": "Camera phụ mất kết nối",
@@ -118,6 +119,12 @@
   "violation.REMOTE_SESSION": "Điều khiển từ xa (Remote Desktop)",
   "violation.IP_CHANGED": "Đổi địa chỉ IP / mạng giữa giờ thi",
   "violation.DEVICE_RESTARTED": "Khởi động lại máy / mở lại app giữa giờ thi",
+  "shell.idLockTitle": "Cần xác thực lại khuôn mặt",
+  "shell.idLockText": "Khuôn mặt trước camera không khớp với khuôn mặt đã đăng ký. Ngồi ngay ngắn, nhìn thẳng vào camera rồi bấm xác thực lại để làm bài tiếp.",
+  "shell.idLockButton": "Xác thực lại",
+  "shell.idLockHint": "Sự việc đã được ghi lại cho giám thị. Đồng hồ làm bài vẫn chạy.",
+  "shell.idLockNoImage": "Chưa lấy được hình từ camera. Kiểm tra camera rồi thử lại.",
+  "shell.idLockFailed": "Không xác thực được, thử lại sau vài giây.",
   "shell.aiLockTitle": "Bài thi đang bị khoá",
   "shell.aiLockText": "Phát hiện vật bị cấm trong khung hình: {labels}. Hãy cất đi để tiếp tục làm bài.",
   "shell.aiLockHint": "Bài làm tự mở lại vài giây sau khi vật được cất đi. Đồng hồ làm bài vẫn chạy.",
@@ -130,5 +137,10 @@
   "object.mouse": "chuột",
   "object.backpack": "ba lô",
   "object.handbag": "túi xách",
-  "object.scissors": "kéo"
+  "object.scissors": "kéo",
+  "chat.sendFailed": "Không gửi được tin nhắn, thử lại.",
+  "review.blank": "(để trống)",
+  "term.inputHint": "Nhập dữ liệu rồi nhấn Enter…",
+  "term.notRunning": "Chương trình chưa chạy",
+  "media.wrongSurface": "Hãy chọn “Toàn màn hình” (Entire screen), không chia sẻ một cửa sổ hay tab."
 }

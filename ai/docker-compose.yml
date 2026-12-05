@@ -1,5 +1,12 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   face-service:
+    logging: *logging
     build: ./face-service
     container_name: foxy-face-service
     restart: unless-stopped
@@ -15,6 +22,7 @@ services:
       - ai_models:/models
 
   object-service:
+    logging: *logging
     build:
       context: ./object-service
       args:
@@ -34,6 +42,7 @@ services:
       - ai_models:/models
 
   supervisor-agent:
+    logging: *logging
     build: ./supervisor-agent
     container_name: foxy-supervisor-agent
     restart: unless-stopped

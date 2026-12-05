@@ -6,8 +6,7 @@ import { useI18n } from "../../lib/i18n";
 
 /** Hồ sơ chỉ đọc (API chưa có endpoint cập nhật hồ sơ). */
 export default function Profile({ data, device }: PageProps) {
-  const { t, lang } = useI18n();
-  const isEn = lang === "en";
+  const { t } = useI18n();
   const me = data.me;
   const stats = data.dashboard?.statistics;
   const graded = data.exams.map((e) => e.latest_attempt?.score).filter((s): s is number => s != null);
@@ -66,10 +65,10 @@ export default function Profile({ data, device }: PageProps) {
           </Card>
 
           <Card>
-            <CardHeader icon={<BarChart3 size={15} />} title={isEn ? "Exam Statistics" : "Thống kê thi"} />
+            <CardHeader icon={<BarChart3 size={15} />} title={t("main.profile.stats")} />
             <div className="grid grid-cols-3 gap-2 p-4">
               <Metric value={stats?.completed_attempts ?? "—"} label={t("main.dashboard.statCompleted")} />
-              <Metric value={avg != null ? fmtScore(avg) : "—"} label={isEn ? "Average Score" : "Điểm trung bình"} />
+              <Metric value={avg != null ? fmtScore(avg) : "—"} label={t("main.profile.avgScore")} />
               <Metric value={stats?.total_courses ?? "—"} label={t("main.dashboard.statCourses")} />
             </div>
           </Card>

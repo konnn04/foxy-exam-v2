@@ -18,7 +18,7 @@ export type RtEventType = "hb" | "violation" | "oplog" | "log" | "cmd_ack";
 
 export interface RtCommand {
   id: string;
-  type: "WARN" | "PAUSE" | "RESUME" | "FORCE_END" | "CHAT" | "REQ_PROCESSES" | "KILL_PROCESS" | "CLIP" | "AI_LOCK" | "AI_UNLOCK";
+  type: "WARN" | "PAUSE" | "RESUME" | "FORCE_END" | "CHAT" | "REQ_PROCESSES" | "KILL_PROCESS" | "CLIP" | "AI_LOCK" | "AI_UNLOCK" | "ID_LOCK";
   message?: string;
   pid?: number;
   name?: string;

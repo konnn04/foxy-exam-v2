@@ -2,7 +2,7 @@ import { diag } from "./diag";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import QRCode from "qrcode";
-import { PRECHECK_EVENT, getMobileViewer, issueMobileCamera, reportProcesses, verifyMobileLayout, type MonitoringConfig, type ViolationType } from "./api";
+import { ApiError, PRECHECK_EVENT, getMobileViewer, issueMobileCamera, reportProcesses, verifyIdentity, verifyMobileLayout, type MonitoringConfig, type ViolationType } from "./api";
 import { getProcesses, killProcess } from "./monitor";
 import { getSession } from "./session";
 import { PhoneFeed, type PhoneState } from "./phoneFeed";
@@ -11,7 +11,7 @@ import { useExamGuard } from "./examGuard";
 import { getLobbyMedia, releaseLobbyMedia, savePendingExam, setLobbyMedia } from "./lobbyMedia";
 import { LiveKitPublisher, explain, failureText, getPreferredCamera, onTrackEnded, openCamera, openMic, openScreen, stopStream } from "./media";
 import { RealtimeClient, type RtCommand, type RtStatus } from "./realtime";
-import { releaseEvidence, shootClip, startFrameCache } from "./evidence";
+import { captureFrame, releaseEvidence, shootClip, startFrameCache } from "./evidence";
 import { clipRecorderActive, setClipLoad, startClipRecorder, stopClipRecorder } from "./clipRecorder";
 import { systemLoad } from "./sysinfo";
 import { FaceMonitor, type VisionSample } from "./vision";
@@ -76,6 +76,10 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
   const [closeRequested, setCloseRequested] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [chatIn, setChatIn] = useState<{ id: string; message: string } | null>(null);
+  // the AI saw someone else's face: the paper stays covered until the face matches the enrolled one again
+  const [idLock, setIdLock] = useState(false);
+  const [idBusy, setIdBusy] = useState(false);
+  const [idError, setIdError] = useState<string | null>(null);
   // AI_LOCK per camera: the paper is covered while any source holds one
   const [aiLocks, setAiLocks] = useState<Partial<Record<AiLockSource, AiLockEntry>>>({});
   const aiLockAt = useRef<Partial<Record<AiLockSource, number>>>({});
@@ -134,6 +138,12 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           else if (cmd.type === "RESUME") setPaused(false);
           else if (cmd.type === "FORCE_END") setEnded("force_ended");
           else if (cmd.type === "CHAT") setChatIn({ id: cmd.id, message: cmd.message ?? "" });
+          else if (cmd.type === "ID_LOCK") {
+            if (!active.current) return;
+            setIdError(null);
+            setIdLock(true);
+            diag("identity lock: the AI saw a face that is not the enrolled one");
+          }
           else if (cmd.type === "REQ_PROCESSES") {
             void syncProcesses();
           } else if (cmd.type === "CLIP" && cmd.violation_type && cmd.violation_at) {
@@ -169,6 +179,29 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
   clientRef.current = client;
 
   const guard = useExamGuard(config, client);
+
+  const verifyIdentityNow = useCallback(async () => {
+    const examId = getSession()?.exam.id;
+    if (!examId) return;
+    setIdBusy(true);
+    setIdError(null);
+    try {
+      const frame = await captureFrame("camera");
+      if (!frame) {
+        setIdError(translate("shell.idLockNoImage"));
+        return;
+      }
+      const r = await verifyIdentity(examId, frame);
+      if (r.match || r.skipped) {
+        setIdLock(false);
+        client.emit("log", { msg: "identity_unlock", similarity: r.similarity });
+      } else setIdError(r.message);
+    } catch (e) {
+      setIdError(e instanceof ApiError || e instanceof Error ? e.message : translate("shell.idLockFailed"));
+    } finally {
+      setIdBusy(false);
+    }
+  }, [client]);
   const needCamera = Boolean(config?.ai_face_check) && !bypass("camera");
   const needScreen = Boolean(config?.require_screen) && !bypass("screen");
 
@@ -210,8 +243,6 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           noteVision({ attention: s.attention, faces: s.faces, lookingAway: s.faces === 1 && isLookingAway(s) });
         },
         (e) => {
-          // with the object AI on, people are counted by the server on the whole body (a covered face cannot hide one)
-          if (e.kind === "MULTIPLE_PEOPLE" && cfgRef.current?.ai_objects) return;
           guard.report(e.kind, e.severity, e.message, { seconds: e.seconds });
         },
       );
@@ -446,7 +477,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       loadTimer.current = window.setInterval(sample, 5000);
       if (cfgRef.current?.violation_clips && live) {
         // clips only serve AI violations, so the camera is buffered only when the AI face check is on
-        startClipRecorder({ camera: !!media.camera && !!cfgRef.current.ai_face_check, screen: !!media.screen });
+        startClipRecorder({ camera: !!media.camera && !!cfgRef.current.ai_face_check, screen: !!media.screen, phone: (cfgRef.current.extra_camera ?? "off") !== "off" });
         diag(`clips: recorder camera=${!!media.camera} screen=${!!media.screen}`);
       } else {
         diag(`clips: recorder off (violation_clips=${!!cfgRef.current?.violation_clips} realtime=${live})`);
@@ -714,6 +745,8 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
     blurred,
     /** a prohibited object is in view (the AI agent says so): the paper is covered, the clock keeps running */
     aiLock,
+    /** the face is not the enrolled one: covered until verified again */
+    idLock: { on: idLock, busy: idBusy, error: idError, verify: verifyIdentityNow },
     needs: { camera: Boolean(config?.ai_face_check), mic: Boolean(config?.require_mic), screen: Boolean(config?.require_screen), phone: (config?.extra_camera ?? "off") !== "off" },
     blocker,
     phone: {

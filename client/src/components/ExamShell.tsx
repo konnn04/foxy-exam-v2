@@ -1,6 +1,6 @@
 import { formatTime } from "../lib/datetime";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Camera, Clock, Cpu, Eye, Lock, Mic, Monitor, MonitorUp, QrCode, ShieldAlert, ShieldCheck, Smartphone, WifiOff } from "lucide-react";
+import { AlertTriangle, Camera, Clock, Cpu, Eye, Lock, Mic, Monitor, MonitorUp, QrCode, ScanFace, ShieldAlert, ShieldCheck, Smartphone, WifiOff } from "lucide-react";
 import { Button, cx } from "./ui";
 import { DevPanel } from "./DevPanel";
 import { ChatPanel } from "./ChatPanel";
@@ -124,9 +124,9 @@ export function ExamShell({
         <div className="relative flex min-w-0 flex-1 flex-col">
           <ChatPanel incoming={runtime.chatIn} />
           <div
-            className={cx("flex min-h-0 flex-1 flex-col", (runtime.blurred || runtime.aiLock) && "pointer-events-none select-none")}
-            aria-hidden={runtime.blurred || !!runtime.aiLock || undefined}
-            inert={!!runtime.aiLock || undefined}
+            className={cx("flex min-h-0 flex-1 flex-col", (runtime.blurred || runtime.aiLock || runtime.idLock.on) && "pointer-events-none select-none")}
+            aria-hidden={runtime.blurred || !!runtime.aiLock || runtime.idLock.on || undefined}
+            inert={!!runtime.aiLock || runtime.idLock.on || undefined}
           >
             {children}
           </div>
@@ -140,6 +140,18 @@ export function ExamShell({
             <Overlay z={22} icon={<ShieldAlert size={28} className="text-danger" />} title={t("shell.aiLockTitle")}>
               {t("shell.aiLockText", { labels: runtime.aiLock.labels.map(objectName).join(", ") })}
               <p className="mt-3 text-[11px] text-subtle">{t("shell.aiLockHint")}</p>
+            </Overlay>
+          )}
+          {runtime.idLock.on && (
+            <Overlay z={24} icon={<ScanFace size={28} className="text-danger" />} title={t("shell.idLockTitle")}>
+              {t("shell.idLockText")}
+              <div className="mt-4 flex flex-col items-center gap-2.5">
+                <Button variant="primary" loading={runtime.idLock.busy} onClick={() => void runtime.idLock.verify()}>
+                  {t("shell.idLockButton")}
+                </Button>
+                {runtime.idLock.error && <span className="text-danger">{runtime.idLock.error}</span>}
+                <span className="text-[11px] text-subtle">{t("shell.idLockHint")}</span>
+              </div>
             </Overlay>
           )}
           {paused && (

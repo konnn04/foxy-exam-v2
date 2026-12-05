@@ -110,7 +110,7 @@ export function Terminal({
               onEof();
             }
           }}
-          placeholder={running ? "Nhập dữ liệu rồi nhấn Enter…" : "Chương trình chưa chạy"}
+          placeholder={running ? t("term.inputHint") : t("term.notRunning")}
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-[#d6d6d6] outline-none placeholder:text-[#555]"
         />

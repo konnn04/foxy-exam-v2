@@ -338,6 +338,21 @@ async def test_main_camera_counts_people_by_body_not_face():
     assert details["person_count"] == 2 and details["source"] == "agent:objects" and len(details["bboxes"]) == 2
 
 
+@pytest.mark.asyncio
+async def test_people_are_counted_even_when_no_prohibited_object_is_watched():
+    p, core, ai, run, _ = pipeline(ai_identity=False, ai_objects=False, extra_camera_objects=False, people_camera=True, people_phone=True)
+    ai.labels = {"cell phone": 0.9}
+    ai.objects = [
+        {"label": "person", "score": 0.9, "bbox": [10, 10, 50, 90]},
+        {"label": "person", "score": 0.8, "bbox": [60, 10, 100, 90]},
+        {"label": "cell phone", "score": 0.9, "bbox": [5, 5, 20, 20]},
+    ]
+    assert await run(n=2) == ["MULTIPLE_PEOPLE"]
+    assert await run(source="phone", key="p9", n=2) == ["MULTIPLE_PEOPLE"]
+    assert [v[0] for v in core.violations] == ["MULTIPLE_PEOPLE", "MULTIPLE_PEOPLE"]
+    assert core.locks == []  # prohibited objects are not watched on this exam: no PROHIBITED_DEVICE, no lock
+
+
 def test_annotate_boxes_draws_onto_jpeg():
     rgb = np.zeros((120, 160, 3), dtype=np.uint8)
     raw = to_jpeg(rgb)

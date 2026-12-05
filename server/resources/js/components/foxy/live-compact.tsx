@@ -56,6 +56,7 @@ const ICON: Record<string, LucideIcon> = {
   MULTIPLE_PEOPLE: Users,
   NO_FACE_DETECTED: UserX,
   FACE_TOO_FAR: UserX,
+  FACE_NOT_LIVE: ScanFace,
   PROHIBITED_DEVICE: Smartphone,
   BANNED_APP: Ban,
   APP_NOT_ALLOWED: Ban,

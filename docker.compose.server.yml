@@ -1,5 +1,12 @@
 # Server stack (no client apps) for Coolify. Domains, secrets and ports: docs/REALTIME.md §5.
 
+# container logs are rotated: without a cap the json-file logs of a long exam season fill the disk
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-realtime-env: &realtime-env
   REDIS_URL: redis://redis:6379/0
   RT_JWT_SECRET: ${SERVICE_PASSWORD_64_RTJWT}
@@ -7,6 +14,7 @@ x-realtime-env: &realtime-env
 
 services:
   gateway:
+    logging: *logging
     build:
       context: ./gateway
     restart: unless-stopped
@@ -29,6 +37,7 @@ services:
       - record
 
   app:
+    logging: *logging
     build:
       context: ./server
     restart: unless-stopped
@@ -74,6 +83,7 @@ services:
         condition: service_healthy
 
   ingest:
+    logging: *logging
     build: { context: ./realtime, target: ingest }
     restart: unless-stopped
     environment:
@@ -88,6 +98,7 @@ services:
         condition: service_healthy
 
   hub:
+    logging: *logging
     build: { context: ./realtime, target: hub }
     restart: unless-stopped
     environment:
@@ -102,6 +113,7 @@ services:
         condition: service_healthy
 
   worker:
+    logging: *logging
     build: { context: ./realtime, target: worker }
     restart: unless-stopped
     environment:
@@ -122,6 +134,7 @@ services:
         condition: service_started
 
   record:
+    logging: *logging
     build: { context: ./realtime, target: record }
     restart: unless-stopped
     environment:
@@ -156,6 +169,7 @@ services:
         condition: service_started
 
   livekit:
+    logging: *logging
     image: livekit/livekit-server:latest
     restart: unless-stopped
     environment:
@@ -172,6 +186,7 @@ services:
         condition: service_healthy
 
   egress:
+    logging: *logging
     image: livekit/egress:latest
     restart: unless-stopped
     cap_add:
@@ -195,6 +210,7 @@ services:
       - s3
 
   postgres:
+    logging: *logging
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -210,6 +226,7 @@ services:
       retries: 20
 
   redis:
+    logging: *logging
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
@@ -222,6 +239,7 @@ services:
       retries: 20
 
   s3:
+    logging: *logging
     image: chrislusf/seaweedfs:latest
     restart: unless-stopped
     entrypoint: ["/bin/sh", "-c"]

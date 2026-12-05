@@ -89,6 +89,7 @@
   "violation.LOOKING_AWAY": "Looking away from the screen",
   "violation.GAZE_AWAY": "Eyes off the screen",
   "violation.FACE_TOO_FAR": "Sitting too far from the camera",
+  "violation.FACE_NOT_LIVE": "Face does not blink / move",
   "violation.PROHIBITED_DEVICE": "Prohibited object seen by the camera",
   "violation.SPOT_CHECK_FAILED": "Failed the phone camera check",
   "violation.PHONE_DISCONNECTED": "Phone camera disconnected",
@@ -118,6 +119,12 @@
   "violation.REMOTE_SESSION": "Remote control (Remote Desktop)",
   "violation.IP_CHANGED": "Network / IP address changed",
   "violation.DEVICE_RESTARTED": "Machine restarted / app reopened during the exam",
+  "shell.idLockTitle": "Verify your face again",
+  "shell.idLockText": "The face in front of the camera does not match the enrolled one. Sit straight, look at the camera and verify again to continue.",
+  "shell.idLockButton": "Verify again",
+  "shell.idLockHint": "This has been logged for the proctor. The exam clock keeps running.",
+  "shell.idLockNoImage": "No picture from the camera yet. Check the camera and try again.",
+  "shell.idLockFailed": "Could not verify, try again in a few seconds.",
   "shell.aiLockTitle": "Your exam is locked",
   "shell.aiLockText": "A prohibited object is in view: {labels}. Put it away to continue.",
   "shell.aiLockHint": "The paper reopens a few seconds after the object is gone. The exam clock keeps running.",
@@ -130,5 +137,10 @@
   "object.mouse": "mouse",
   "object.backpack": "backpack",
   "object.handbag": "handbag",
-  "object.scissors": "scissors"
+  "object.scissors": "scissors",
+  "chat.sendFailed": "Message not sent, try again.",
+  "review.blank": "(blank)",
+  "term.inputHint": "Type input and press Enter…",
+  "term.notRunning": "The program is not running",
+  "media.wrongSurface": "Choose “Entire screen”, not a single window or tab."
 }
