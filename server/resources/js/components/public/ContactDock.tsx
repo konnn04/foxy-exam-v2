@@ -353,7 +353,7 @@ export default function ContactDock() {
   return (
     <>
       {open && chatAvailable && <ChatPanel onClose={() => setOpen(false)} />}
-      <div className={`fixed right-4 bottom-4 z-50 flex flex-col items-center gap-3 sm:right-6 sm:bottom-6 ${open ? 'max-sm:hidden' : ''}`}>
+      <div className={`fixed right-4 bottom-4 z-50 flex flex-col items-center gap-3 sm:right-6 sm:bottom-6 max-sm:[html[data-cookie-open]_&]:hidden ${open ? 'max-sm:hidden' : ''}`}>
         {scrolled && !open && (
           <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label={vi ? 'Lên đầu trang' : 'Back to top'} className={`${btn} size-10 bg-white text-slate-600 ring-slate-300 hover:text-slate-900`}>
             <ArrowUp className="size-4" />

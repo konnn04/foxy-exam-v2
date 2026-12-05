@@ -58,13 +58,16 @@ class PrecheckTest extends TestCase
         $this->precheck(['os_family' => 'macos'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Windows, Linux'));
         $this->precheck(['remote_session' => true])->assertStatus(422);
         $this->precheck(['camera_label' => 'OBS Virtual Camera'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'camera ảo'));
-        $this->precheck(['displays' => 2])->assertStatus(422);
+        $this->precheck(['displays' => 2])->assertOk(); // a second screen is fine unless the exam turns it off
         $this->precheck([], ['apps' => 'fail'])->assertStatus(422)->assertJsonPath('message', 'Chưa đạt: ứng dụng bị cấm.');
         $this->postJson("/api/v1/student/exams/{$this->exam->id}/precheck", ['checks' => self::OK])->assertStatus(422); // old client: no env
 
         // an exam may allow VMs and virtual cameras explicitly
         $this->exam->update(['monitoring_config' => ['ai_face_check' => false, 'block_vm' => false, 'block_virtual_camera' => false]]);
         $this->precheck(['vm' => ['detected' => true], 'camera_label' => 'OBS Virtual Camera'])->assertOk();
+
+        $this->exam->update(['monitoring_config' => ['ai_face_check' => false, 'allow_multi_monitor' => false]]);
+        $this->precheck(['displays' => 2])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'màn hình'));
 
         $this->assertSame(7, ExamPrecheck::where('passed', false)->count(), 'failed checks are kept for the proctor');
         $this->assertNull(ExamPrecheck::where('passed', false)->first()->token_hash);

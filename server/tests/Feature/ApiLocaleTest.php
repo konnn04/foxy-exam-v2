@@ -27,7 +27,7 @@ class ApiLocaleTest extends TestCase
         $this->exam = Exam::create([
             'organization_id' => $student->organization_id, 'course_id' => $course->id, 'title' => 'Locale', 'code' => 'LOC-1',
             'type' => 'QUIZ', 'status' => 'PUBLISHED', 'duration_minutes' => 60, 'max_attempts' => 3,
-            'monitoring_config' => ['ai_face_check' => false],
+            'monitoring_config' => ['ai_face_check' => false, 'allow_multi_monitor' => false],
         ]);
         Sanctum::actingAs($student);
     }

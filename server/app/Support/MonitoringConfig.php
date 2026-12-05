@@ -34,6 +34,8 @@ final class MonitoringConfig
         'offline_minutes' => ['nullable', 'integer', 'min:0', 'max:60'],
         'block_vm' => ['nullable', 'boolean'],
         'block_virtual_camera' => ['nullable', 'boolean'],
+        'allow_multi_monitor' => ['nullable', 'boolean'],
+        'always_on_top' => ['nullable', 'boolean'],
         'allowed_os' => ['nullable', 'array', 'max:3'],
         'allowed_os.*' => ['string', 'in:windows,macos,linux'],
     ];
@@ -63,7 +65,7 @@ final class MonitoringConfig
 
         $config['ai_object_lock'] = (bool) ($validated['ai_object_lock'] ?? true);
 
-        foreach (['block_vm', 'block_virtual_camera'] as $k) {
+        foreach (['block_vm', 'block_virtual_camera', 'allow_multi_monitor', 'always_on_top'] as $k) {
             if (array_key_exists($k, $validated) && $validated[$k] !== null) {
                 $config[$k] = (bool) $validated[$k];
             }
@@ -104,6 +106,9 @@ final class MonitoringConfig
         // machine policy: VM and virtual cameras are refused unless an exam turns that off; [] = any OS
         $c['block_vm'] = (bool) ($c['block_vm'] ?? true);
         $c['block_virtual_camera'] = (bool) ($c['block_virtual_camera'] ?? true);
+        // a second screen is allowed and the exam window is kept on top unless an exam turns that off
+        $c['allow_multi_monitor'] = (bool) ($c['allow_multi_monitor'] ?? true);
+        $c['always_on_top'] = (bool) ($c['always_on_top'] ?? true);
         $os = array_values(array_unique(array_intersect((array) ($c['allowed_os'] ?? []), ['windows', 'macos', 'linux'])));
         $c['allowed_os'] = count($os) === 3 ? [] : $os;
         $c['banned_apps'] = array_values(array_unique(array_filter(array_map(

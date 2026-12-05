@@ -98,6 +98,10 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
   extraCamera.current = (config?.extra_camera ?? "off") !== "off";
   blockClipboard.current = config?.prevent_paste !== false;
   allowedApps.current = (config?.allowed_apps ?? []).map(procName);
+  const multiMonitor = useRef(true);
+  const onTop = useRef(true);
+  multiMonitor.current = config?.allow_multi_monitor !== false;
+  onTop.current = config?.always_on_top !== false;
 
   const record = useCallback(
     (type: ViolationType, defaultSeverity: ViolationSeverity, message: string, details?: Record<string, unknown>) => {
@@ -224,6 +228,8 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
       allowedApps.current = (cfg.allowed_apps ?? []).map(procName);
       blockClipboard.current = cfg.prevent_paste !== false;
       extraCamera.current = (cfg.extra_camera ?? "off") !== "off";
+      multiMonitor.current = cfg.allow_multi_monitor !== false;
+      onTop.current = cfg.always_on_top !== false;
     }
     pasteCount.current = 0;
     setState({ ...INITIAL, active: true });
@@ -276,7 +282,7 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
           const screens = screenCount(snap.displays, snap.devices);
           const cards = captureDevices(snap.devices);
           setState((st) => ({ ...st, displays: screens }));
-          if (screens > 1) record("MULTIPLE_MONITORS", "HIGH", `Phát hiện ${screens} màn hình`, { displays: snap.displays });
+          if (screens > 1 && !multiMonitor.current) record("MULTIPLE_MONITORS", "HIGH", `Phát hiện ${screens} màn hình`, { displays: snap.displays });
           if (cards.length > 0) record("CAPTURE_DEVICE", "HIGH", `Có thiết bị capture: ${cards.map((c) => c.name).join(", ")}`, { devices: cards.map((c) => c.name) });
         });
         const changed = [...p.added.map((d) => ({ ...d, action: "cắm" })), ...p.removed.map((d) => ({ ...d, action: "rút" }))];
@@ -395,7 +401,7 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
           const fs = await win.isFullscreen();
           rt?.setState({ fullscreen: fs });
           if (!fs) await win.setFullscreen(true);
-          await win.setAlwaysOnTop(true);
+          if (onTop.current) await win.setAlwaysOnTop(true);
           if (!(await win.isFocused())) await win.setFocus();
         } catch {
           /* a failed enforcement round is retried on the next tick */
@@ -430,7 +436,7 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
       }));
       if (!bypass("devices")) {
         const screens = screenCount(snap.displays, snap.devices);
-        if (screens > 1) {
+        if (screens > 1 && !multiMonitor.current) {
           record("MULTIPLE_MONITORS", "HIGH", `Vào phòng thi khi đang có ${screens} màn hình`, { displays: snap.displays });
         }
         const cards = captureDevices(snap.devices);
@@ -459,9 +465,9 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
     ? null
     : state.bannedRunning.length > 0
       ? translate("guard.closeBanned", { names: [...new Set(state.bannedRunning.map((p) => p.name))].join(", ") })
-      : state.displays > 1
+      : state.displays > 1 && !multiMonitor.current
         ? translate("guard.unplugDisplay", { n: state.displays })
         : null;
 
-  return { ...state, blockReason, start, stop, onPaste, report: record };
+  return { ...state, blockReason, multiMonitorOk: multiMonitor.current, start, stop, onPaste, report: record };
 }

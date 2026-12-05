@@ -32,6 +32,8 @@ type Policy = {
   offline_minutes: number;
   block_vm: boolean;
   block_virtual_camera: boolean;
+  allow_multi_monitor: boolean;
+  always_on_top: boolean;
   allowed_os: string[];
   max_paste_chars: number;
   prohibited_labels: string[];
@@ -56,6 +58,8 @@ const SYSTEM_POLICY: Policy = {
   offline_minutes: 5,
   block_vm: true,
   block_virtual_camera: true,
+  allow_multi_monitor: true,
+  always_on_top: true,
   allowed_os: [],
   max_paste_chars: 80,
   prohibited_labels: PROHIBITED_DEFAULT,
@@ -121,6 +125,8 @@ function PolicyPanel() {
         <PolicyRow label="Chia sẻ màn hình" desc="Ghi lại màn hình trong suốt giờ thi." checked={p.require_screen} onChange={(v) => set('require_screen', v)} />
         <PolicyRow label="Chặn máy ảo" desc="VMware, VirtualBox, Hyper-V, QEMU… bị từ chối ở bước precheck. Điều khiển từ xa luôn bị chặn." checked={p.block_vm} onChange={(v) => set('block_vm', v)} />
         <PolicyRow label="Chặn camera ảo" desc="OBS Virtual Camera, ManyCam, DroidCam, NVIDIA Broadcast… không được làm camera thi." checked={p.block_virtual_camera} onChange={(v) => set('block_virtual_camera', v)} />
+        <PolicyRow label="Cho phép nhiều màn hình" desc="Thí sinh được dùng màn hình phụ. Tắt thì máy có từ 2 màn hình trở lên không vào thi được." checked={p.allow_multi_monitor} onChange={(v) => set('allow_multi_monitor', v)} />
+        <PolicyRow label="Giữ ứng dụng thi luôn ở trên cùng" desc="Cửa sổ thi nằm trên mọi cửa sổ khác. Tắt nếu thí sinh cần thấy hộp thoại của hệ thống." checked={p.always_on_top} onChange={(v) => set('always_on_top', v)} />
         <PolicyRow label="Quay clip quanh vi phạm" desc="Lưu khoảng 10 giây camera và màn hình làm bằng chứng." checked={p.violation_clips} onChange={(v) => set('violation_clips', v)} disabled={!camera && !p.require_screen} />
       </div>
 

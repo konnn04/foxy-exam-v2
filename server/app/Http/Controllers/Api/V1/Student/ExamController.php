@@ -211,6 +211,15 @@ class ExamController extends Controller
             ], 403);
         }
 
+        // a required phone camera is checked here too: an older app (or a skipped lobby step) must not start without it
+        if ((($exam->monitoring_config ?? [])['extra_camera'] ?? 'off') === 'required' && !MobileCameraController::linked($user, $exam)) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'PHONE_REQUIRED',
+                'message' => __('api.exam.phone_required'),
+            ], 409);
+        }
+
         $attempt = ExamAttempt::create([
             'exam_id' => $exam->id,
             'user_id' => $user->id,

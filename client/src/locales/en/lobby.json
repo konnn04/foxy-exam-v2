@@ -65,6 +65,7 @@
   "lobby.display.devBypass": "Dev: skipped {n} displays / {c} capture devices",
   "lobby.display.capture": "Capture / video-in device detected: {names} — please unplug it",
   "lobby.display.multi": "{n} displays detected (including mirrored / virtual ones) — please disconnect the extra display",
+  "lobby.display.multiAllowed": "{n} displays — this exam allows more than one",
   "lobby.apps.none": "No prohibited apps are running",
   "lobby.apps.devBypass": "Dev: skipped {names}",
   "lobby.apps.close": "Please close: {names}",

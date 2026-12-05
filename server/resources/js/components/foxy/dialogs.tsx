@@ -124,10 +124,20 @@ export function DialogProvider({
     [],
   );
 
+  const lastSuccessAt = React.useRef(0);
+  // generic "saved" from the server: shown unless the page toasts its own message right after the visit
+  const addSaved = React.useCallback((message: string) => {
+    const since = Date.now();
+    setTimeout(() => {
+      if (lastSuccessAt.current < since) addToastRef.current?.('success', message);
+    }, 400);
+  }, []);
+  const addToastRef = React.useRef<((kind: ToastKind, message: string) => void) | null>(null);
   const dismissToast = React.useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const addToast = React.useCallback(
     (kind: ToastKind, message: string, opts?: ToastOptions) => {
       const id = ++toastSeq;
+      if (kind === 'success') lastSuccessAt.current = Date.now();
       setToasts((t) => [...t.slice(-3), { id, kind, message, ...opts }]);
       setTimeout(() => dismissToast(id), opts?.duration ?? (opts?.action ? 6000 : 3800));
     },
@@ -152,10 +162,12 @@ export function DialogProvider({
   React.useEffect(() => {
     if (initialFlash?.success) addToast('success', initialFlash.success);
     if (initialFlash?.error) addToast('error', initialFlash.error);
+    addToastRef.current = addToast;
     const offNav = router.on('navigate', (e) => {
       const flash = (e.detail.page.props as any).flash;
       if (flash?.success) addToast('success', flash.success);
       if (flash?.error) addToast('error', flash.error);
+      if (flash?.saved && !flash?.success && !flash?.error) addSaved(flash.saved);
     });
     const offErr = router.on('error', (e) => {
       const msg = (e.detail.errors as Record<string, string>)?.message;

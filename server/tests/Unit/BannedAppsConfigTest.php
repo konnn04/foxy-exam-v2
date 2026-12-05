@@ -15,4 +15,15 @@ class BannedAppsConfigTest extends TestCase
 
         $this->assertFalse(MonitoringConfig::fromRequest([], ['banned_apps' => ['zalo']])['banned_apps_off']);
     }
+
+    public function test_multi_monitor_and_always_on_top_default_on_and_can_be_turned_off(): void
+    {
+        $c = MonitoringConfig::normalize([]);
+        $this->assertTrue($c['allow_multi_monitor']);
+        $this->assertTrue($c['always_on_top']);
+
+        $c = MonitoringConfig::fromRequest([], ['allow_multi_monitor' => false, 'always_on_top' => false]);
+        $this->assertFalse($c['allow_multi_monitor']);
+        $this->assertFalse($c['always_on_top']);
+    }
 }

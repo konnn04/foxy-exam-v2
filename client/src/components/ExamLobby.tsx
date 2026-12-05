@@ -389,7 +389,9 @@ export default function ExamLobby({
           : cards.length > 0
             ? { level: "fail", detail: t("lobby.display.capture", { names: cards.map((c) => c.name).join(", ") }) }
             : n > 1
-              ? { level: "fail", detail: t("lobby.display.multi", { n }) }
+              ? d?.monitoring_config?.allow_multi_monitor === false
+                ? { level: "fail", detail: t("lobby.display.multi", { n }) }
+                : { level: "ok", detail: t("lobby.display.multiAllowed", { n }) }
               : { level: "ok", detail: t("lobby.display.one") },
       );
       bannedRef.current = bannedAppsFor(d?.monitoring_config);

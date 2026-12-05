@@ -25,6 +25,7 @@
   "exam.precheck_required": "Cần hoàn tất kiểm tra thiết bị (precheck) trên máy này ngay trước khi vào thi. Hãy kiểm tra lại rồi bấm Bắt đầu.",
   "exam.session_stale": "Phiên làm bài này đã được mở lại (máy khởi động lại, mở cửa sổ khác hoặc máy khác). Hãy kiểm tra thiết bị (precheck) để tiếp tục.",
   "exam.device_locked": "Kỳ thi này đã bật chế độ khóa thiết bị. Bạn chỉ được phép tiếp tục làm bài trên đúng máy tính đã bắt đầu phiên thi ban đầu.",
+  "exam.phone_required": "Kỳ thi này bắt buộc camera phụ. Hãy quét mã QR trong màn hình chuẩn bị bằng điện thoại và chờ camera phụ kết nối rồi mới bắt đầu.",
   "exam.previous_time_up": "Lượt thi trước đã hết giờ và được nộp tự động với các câu trả lời đã lưu.",
   "exam.resumed": "Tiếp tục bài thi đang làm dở.",
   "exam.max_attempts": "Bạn đã dùng hết số lượt thi cho phép (:used/:max) cho kỳ thi này.",

@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnforceContextScope::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
             \App\Http\Middleware\AuditAdminWrites::class,
+            \App\Http\Middleware\FlashAdminSaved::class,
         ]);
         $middleware->api(prepend: [\App\Http\Middleware\SetApiLocale::class]);
         $middleware->alias(['biometric' => \App\Http\Middleware\RequireBiometricConsent::class]);

@@ -25,6 +25,17 @@ class MobileCameraController extends Controller
     {
     }
 
+    /** The phone of this lobby (no attempt yet) has opened the camera page and is publishing. */
+    public static function linked(User $user, Exam $exam): bool
+    {
+        return MobileCameraToken::where('user_id', $user->id)
+            ->where('exam_id', $exam->id)
+            ->whereNull('attempt_id')
+            ->whereNotNull('relay_ack_at')
+            ->where('expires_at', '>', now())
+            ->exists();
+    }
+
     /** Called when an attempt is created or resumed: the lobby's phone link now belongs to this attempt. */
     public static function bind(User $user, Exam $exam, ExamAttempt $attempt): bool
     {

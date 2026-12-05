@@ -65,6 +65,7 @@
   "lobby.display.devBypass": "Dev: bỏ qua {n} màn hình / {c} capture",
   "lobby.display.capture": "Có thiết bị capture/video-in: {names} — hãy rút ra",
   "lobby.display.multi": "Đang có {n} màn hình (kể cả màn nhân bản / màn ảo) — hãy rút màn hình phụ",
+  "lobby.display.multiAllowed": "Có {n} màn hình — kỳ thi này cho phép dùng nhiều màn hình",
   "lobby.apps.none": "Không có ứng dụng bị cấm",
   "lobby.apps.devBypass": "Dev: bỏ qua {names}",
   "lobby.apps.close": "Hãy đóng: {names}",

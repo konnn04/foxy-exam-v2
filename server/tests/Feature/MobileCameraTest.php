@@ -183,4 +183,19 @@ class MobileCameraTest extends TestCase
     {
         $this->get('/m/camera/' . str_repeat('a', 48))->assertOk();
     }
+
+    public function test_a_required_phone_must_be_connected_before_the_exam_starts(): void
+    {
+        Http::fake();
+        config(['foxy.precheck.required' => false]);
+        $this->exam->update(['monitoring_config' => ['extra_camera' => 'required']]);
+        $start = fn () => $this->actingAs($this->student, 'sanctum')->postJson("/api/v1/student/exams/{$this->exam->id}/start");
+
+        $start()->assertStatus(409)->assertJsonPath('error_code', 'PHONE_REQUIRED');
+        $token = $this->raw($this->issue());
+        $start()->assertStatus(409)->assertJsonPath('error_code', 'PHONE_REQUIRED'); // a link alone is not enough: the phone must publish
+
+        $this->postJson("/api/v1/public/mobile-camera/{$token}/ack")->assertOk();
+        $start()->assertOk();
+    }
 }

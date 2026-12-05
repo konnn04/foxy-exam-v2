@@ -25,6 +25,7 @@
   "exam.precheck_required": "Complete the device check (precheck) on this machine right before entering. Run the check again, then press Start.",
   "exam.session_stale": "This exam session was reopened (the machine restarted, another window or another machine). Run the device check (precheck) to continue.",
   "exam.device_locked": "This exam is locked to one device. You can only continue on the computer where you started.",
+  "exam.phone_required": "This exam requires the phone camera. Scan the QR code in the lobby with your phone and wait until it connects, then start.",
   "exam.previous_time_up": "Your previous attempt ran out of time and was submitted automatically with the saved answers.",
   "exam.resumed": "Resuming your exam in progress.",
   "exam.max_attempts": "You have used all allowed attempts (:used/:max) for this exam.",

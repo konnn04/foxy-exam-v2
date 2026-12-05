@@ -222,7 +222,7 @@ export function ExamShell({
         <span className={cx("flex items-center gap-1", guard.violations.length > 0 && "text-danger")}>
           <AlertTriangle size={12} /> {t("shell.footer.violations", { n: guard.violations.length })}
         </span>
-        <span className={cx("flex items-center gap-1", guard.displays > 1 && "text-danger")}>
+        <span className={cx("flex items-center gap-1", guard.displays > 1 && !guard.multiMonitorOk && "text-danger")}>
           <Monitor size={12} /> {t("shell.footer.displays", { n: guard.displays })}
         </span>
         {runtime.needs.camera && (
@@ -413,7 +413,7 @@ function GuardPanel({ runtime, children }: { runtime: Runtime; children?: ReactN
       <CameraPreview runtime={runtime} />
       <PhonePreview runtime={runtime} />
       <div className="space-y-1.5 p-3">
-        {row(guard.displays <= 1, <Monitor size={13} />, t("shell.panel.displays"), `${guard.displays}`)}
+        {row(guard.displays <= 1 || guard.multiMonitorOk, <Monitor size={13} />, t("shell.panel.displays"), `${guard.displays}`)}
         {runtime.needs.camera && row(guard.cameras > 0 || runtime.camera !== "none", <Camera size={13} />, t("shell.panel.camera"), runtime.camera === "lost" ? t("shell.panel.cameraLost") : `${Math.max(guard.cameras, runtime.camera === "ok" ? 1 : 0)}`)}
         {runtime.needs.mic && row(guard.microphones > 0, <Mic size={13} />, t("shell.panel.mic"), `${guard.microphones}`)}
         {row(guard.bannedRunning.length === 0, <Cpu size={13} />, t("shell.panel.banned"), `${guard.bannedRunning.length}`)}

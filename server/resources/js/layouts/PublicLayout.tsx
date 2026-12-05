@@ -113,7 +113,7 @@ function PublicLayoutContent({ children }: PublicLayoutProps) {
                 <span className="text-[17px] sm:text-[19px] font-black tracking-tight text-slate-900 leading-none whitespace-nowrap group-hover:text-blue-600 transition-colors">
                   {brandName}
                 </span>
-                <span className="text-[9.5px] sm:text-[10px] font-bold tracking-wider text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded uppercase whitespace-nowrap">
+                <span className="hidden min-[400px]:inline text-[9.5px] sm:text-[10px] font-bold tracking-wider text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded uppercase whitespace-nowrap">
                   {site.get('brand.badge', 'STEM 2026')}
                 </span>
               </div>
@@ -145,8 +145,8 @@ function PublicLayoutContent({ children }: PublicLayoutProps) {
 
           {/* Action Buttons & Language Switcher */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {/* Language Switcher Button */}
-            <div className="flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200">
+            {/* Language Switcher Button (phones: inside the menu) */}
+            <div className="hidden md:flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200">
               <button
                 type="button"
                 onClick={() => setLang('vi')}
@@ -177,7 +177,7 @@ function PublicLayoutContent({ children }: PublicLayoutProps) {
 
             <Link
               href="/download"
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-[13px] sm:text-[13.5px] font-bold rounded-xl transition-colors border border-slate-200"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-[13px] sm:text-[13.5px] font-bold rounded-xl transition-colors border border-slate-200"
             >
               <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 88 88">
                 <path d="M0 12.402l35.687-4.86.016 34.423-35.67.203zm35.67 33.529l.028 34.453L0 75.48v-29.35zm4.326-39.043L87.314 0v41.527l-47.318.376zm47.329 44.912l-.011 41.535-47.318-6.678-.041-35.195z"/>
@@ -187,7 +187,7 @@ function PublicLayoutContent({ children }: PublicLayoutProps) {
 
             <Link
               href="/login"
-              className="px-3.5 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-[13px] sm:text-[13.5px] font-bold rounded-xl shadow-xs transition-colors whitespace-nowrap"
+              className="px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-[13px] sm:text-[13.5px] font-bold rounded-xl shadow-xs transition-colors whitespace-nowrap"
             >
               {t.nav.portalLogin}
             </Link>
@@ -244,6 +244,15 @@ function PublicLayoutContent({ children }: PublicLayoutProps) {
                 {item.label}
               </Link>
             ))}
+
+            <Link
+              href="/download"
+              onClick={() => setMobileMenuOpen(false)}
+              className="sm:hidden flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Download className="w-4 h-4" />
+              {t.nav.downloadApp}
+            </Link>
           </div>
         )}
       </header>

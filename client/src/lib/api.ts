@@ -113,6 +113,10 @@ export interface MonitoringConfig {
   block_vm?: boolean;
   /** refuse OBS / ManyCam / DroidCam… as the exam camera (default true) */
   block_virtual_camera?: boolean;
+  /** a second screen is fine (default true); off = it is a violation and blocks the paper */
+  allow_multi_monitor?: boolean;
+  /** keep the exam window above every other window (default true) */
+  always_on_top?: boolean;
   /** windows / macos / linux; empty = any */
   allowed_os?: string[];
   /** minutes offline before the server closes the attempt as absent (0 = never) */
