@@ -36,7 +36,7 @@ Windows được hỗ trợ đầy đủ nhất. Nhà trường có thể giới
 
 ### Thí sinh cần chuẩn bị những gì?
 - Một máy tính có webcam và kết nối Internet ổn định.
-- Ứng dụng FoxyClient.
+- Ứng dụng FoxyClient bản mới nhất. Bản cũ vẫn mở được nhưng không vào thi được cho tới khi cập nhật; ứng dụng tự báo và cập nhật.
 - Nếu kỳ thi yêu cầu: micro, và một điện thoại làm camera phụ.
 
 ## Tổ chức kỳ thi
@@ -52,7 +52,7 @@ Mã phòng thi được hệ thống tạo tự động.
 - Trắc nghiệm một đáp án và nhiều đáp án.
 - Đúng/Sai, điền khuyết, trả lời ngắn, tự luận.
 - Câu hỏi nhóm dùng chung một đoạn văn, hình ảnh hoặc âm thanh.
-- Bài lập trình có bộ kiểm thử.
+- Bài lập trình (C/C++, Python, Java…) có bộ kiểm thử: thí sinh chạy thử ngay trong ứng dụng với cửa sổ terminal, code nháp được tự lưu.
 
 Đề hỗ trợ công thức toán và định dạng văn bản.
 
@@ -97,7 +97,7 @@ Mỗi lớp bổ sung cho lớp khác, nên không có một điểm yếu duy n
 Máy chủ xác nhận lại kết quả kiểm tra và chỉ khi đạt mới cho vào thi.
 
 ### Thí sinh có chuyển sang ứng dụng khác trong giờ thi được không?
-Ứng dụng thi chạy toàn màn hình và luôn nằm trên cùng. Các phím tắt hệ thống bị chặn. Mọi lần rời khỏi cửa sổ thi đều được ghi nhận cho giám thị. Với kỳ thi lập trình, nhà trường có thể cho phép dùng một số công cụ lập trình nhất định.
+Ứng dụng thi chạy toàn màn hình và luôn nằm trên cùng. Các phím tắt hệ thống bị chặn. Phần mềm cấm (ứng dụng chat, ghi hình, điều khiển từ xa…) bị đóng ngay khi vừa mở. Mọi lần rời khỏi cửa sổ thi đều được ghi nhận cho giám thị. Với kỳ thi lập trình, nhà trường có thể cho phép dùng một số công cụ lập trình nhất định.
 
 ### Thí sinh có sao chép, dán hay chụp màn hình đề thi được không?
 Sao chép, dán và kéo thả văn bản bị chặn (nhà trường có thể tuỳ chỉnh). Mỗi lần cố thực hiện đều được ghi nhận. Cửa sổ thi được bảo vệ khỏi chụp và quay màn hình.
@@ -110,7 +110,7 @@ AI ngay trên máy thí sinh theo dõi:
 - Có đúng một người trước màn hình hay không.
 - Thí sinh có rời khỏi chỗ hoặc thường xuyên nhìn ra ngoài không.
 
-Nếu nhà trường bật, hệ thống còn đối chiếu khuôn mặt với ảnh đã đăng ký để chống thi hộ, và phát hiện vật dụng cấm như điện thoại hay sách.
+Nếu nhà trường bật, AI trên máy chủ còn đối chiếu khuôn mặt với ảnh đã đăng ký để chống thi hộ, và phát hiện vật dụng cấm như điện thoại hay sách. Khi phát hiện khuôn mặt khác người đăng ký, bài thi bị che ngay và giám thị được báo; thí sinh phải xác thực lại mới làm tiếp.
 
 ### Camera phụ bằng điện thoại hoạt động thế nào?
 1. Thí sinh quét mã QR trên màn hình bằng điện thoại.
@@ -131,8 +131,9 @@ Không. AI chỉ đánh dấu những tình huống cần chú ý, kèm hình �
 
 ### Sau kỳ thi, nhà trường có những minh chứng gì?
 - Danh sách vi phạm kèm ảnh và video ngắn.
-- Bản ghi camera, màn hình và camera phụ, xem đồng bộ.
+- Bản ghi camera, màn hình, camera phụ và âm thanh, xem đồng bộ.
 - Lịch sử kiểm tra thiết bị.
+- Nhật ký làm bài: từng lần chọn đáp án, sửa câu trả lời và phím gõ, theo thời gian.
 - Báo cáo xuất ra Excel.
 
 Nhật ký vi phạm được bảo vệ chống chỉnh sửa, nên có thể kiểm tra tính toàn vẹn.
@@ -146,7 +147,7 @@ Không. Câu trả lời được lưu tạm trên máy và tự gửi lên khi 
 Có. Thí sinh phải đọc và đồng ý chính sách xử lý dữ liệu sinh trắc học mỗi lần đăng nhập. Chính sách được công khai tại trang Chính sách sinh trắc học.
 
 ### Âm thanh của thí sinh có bị ghi lại không?
-Việc phát hiện tiếng nói được phân tích ngay trên máy của thí sinh; âm thanh không được gửi lên máy chủ. Chức năng này chỉ bật khi kỳ thi yêu cầu micro.
+Chỉ khi kỳ thi yêu cầu micro. Khi đó tiếng nói được phát hiện ngay trên máy thí sinh, và âm thanh từ micro cùng âm thanh máy tính đang phát được ghi lại làm minh chứng. Bản ghi chỉ giảng viên và quản trị viên của trường xem được, và bị xoá theo thời hạn lưu trữ nhà trường đặt.
 
 ### Ai xem được video của thí sinh?
 Chỉ giảng viên và quản trị viên của chính nhà trường đó. Dữ liệu của mỗi trường được tách biệt. Nhà trường có thể mã hoá video sau kỳ thi và đặt thời hạn lưu trữ.
@@ -176,7 +177,16 @@ Có. Hệ thống cho xem trước, báo lỗi từng dòng, rồi mới tạo t
 Có. Trang báo cáo tổng hợp số kỳ thi, lượt thi, điểm và vi phạm theo khoa và học kỳ, và xuất ra Excel được.
 
 ### Chi phí sử dụng thế nào?
-Vui lòng xem trang Bảng giá hoặc để lại thông tin ở mục Liên hệ để được tư vấn gói phù hợp với quy mô của nhà trường.
+FoxyExam tính phí theo **lượt thi**: một lượt là một thí sinh làm một bài thi. Tạo kỳ thi không tốn phí; mỗi thí sinh bắt đầu làm bài thì trừ một lượt. Có bốn loại gói (giá cụ thể luôn xem ở trang Bảng giá):
+- **Thí điểm:** miễn phí, số lượt giới hạn, để nhà trường dùng thử.
+- **Theo lớp:** mua một lần cho một lớp (ví dụ đến 50, 100 hoặc 300 sinh viên), hết lượt thì dừng.
+- **Theo học kỳ:** gói lượt thi dùng trong 6 tháng, giá mỗi lượt thấp hơn; hết lượt vẫn thi tiếp và tính phí vượt gói theo lượt.
+- **Cài đặt tại chỗ:** hệ thống chạy trên máy chủ của trường, không giới hạn lượt, gồm phí triển khai một lần và phí bản quyền theo năm.
+
+Tiện ích bổ sung như lưu clip minh chứng 24 tháng hoặc plugin Moodle tính riêng theo năm. Báo giá cho từng trường do đội ngũ tư vấn gửi.
+
+### Hết lượt thi giữa kỳ thi thì sao?
+Thí sinh đang làm bài không bị ảnh hưởng. Với gói học kỳ, thí sinh mới vẫn vào thi được và phần vượt được tính phí theo lượt. Với gói theo lớp và gói thí điểm, thí sinh mới không bắt đầu được lượt thi cho tới khi nhà trường nạp thêm hoặc nâng gói.
 
 ### Làm sao để dùng thử?
 Để lại thông tin ở mục Liên hệ / Đăng ký thí điểm trên trang chủ. Đội ngũ FoxyExam sẽ liên hệ để hướng dẫn.

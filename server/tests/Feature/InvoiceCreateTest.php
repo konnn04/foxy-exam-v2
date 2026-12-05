@@ -23,7 +23,7 @@ class InvoiceCreateTest extends TestCase
     {
         return array_merge([
             'organization_id' => Organization::where('code', '!=', 'ROOT')->value('id') ?? Organization::value('id'),
-            'plan_id' => Plan::where('name', 'PRO')->value('id') ?? Plan::value('id'),
+            'plan_id' => Plan::where('name', 'SEM_S')->value('id') ?? Plan::value('id'),
             'amount' => 1_200_000, 'status' => 'PENDING', 'payment_method' => 'BANK_TRANSFER', 'notes' => 'Thanh toán 2 tháng',
         ], $over);
     }

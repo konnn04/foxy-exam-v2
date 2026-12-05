@@ -29,6 +29,7 @@
   "exam.previous_time_up": "Your previous attempt ran out of time and was submitted automatically with the saved answers.",
   "exam.resumed": "Resuming your exam in progress.",
   "exam.max_attempts": "You have used all allowed attempts (:used/:max) for this exam.",
+  "exam.no_attempts_left": "The organizing unit has used up the attempts of its plan. Please tell your proctor or lecturer.",
   "exam.started": "Exam started.",
   "exam.attempt_forbidden": "You do not have access to this attempt.",
   "exam.submitted_cannot_continue": "This exam has been submitted and cannot be continued.",

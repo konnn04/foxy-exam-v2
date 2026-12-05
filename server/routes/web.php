@@ -75,7 +75,13 @@ Route::post('/chat', [\App\Http\Controllers\LandingChatController::class, 'chat'
 
 Route::get('/features', fn () => Inertia::render('Public/Features'))->name('features');
 Route::get('/pricing', function () {
-    $plans = Plan::where('is_active', true)->get();
+    $plans = Plan::where('is_active', true)->orderBy('sort_order')->orderBy('price')->get()->map(fn (Plan $p) => [
+        'id' => $p->id, 'name' => $p->name, 'display_name' => $p->display_name, 'tier' => $p->tier,
+        'price' => (float) $p->price, 'period_label' => $p->periodLabel(), 'period_months' => $p->periodMonths(),
+        'attempts' => $p->examAllowance(), 'max_students' => $p->max_students_per_exam, 'ai_credits' => $p->aiAllowance(),
+        'storage_gb' => $p->storage_limit_gb, 'overage_price' => $p->overage_price, 'setup_fee' => $p->setup_fee,
+        'has_ai_proctoring' => $p->has_ai_proctoring, 'has_code_replay' => $p->has_code_replay,
+    ])->values();
     return Inertia::render('Public/Pricing', [
         'plans' => $plans,
     ]);
@@ -721,8 +727,12 @@ Route::middleware(['auth'])->group(function () {
             'name' => ['required', 'string', 'max:50', 'unique:plans,name'],
             'display_name' => ['required', 'string', 'max:100'],
             'price' => ['required', 'numeric', 'min:0'],
-            'max_exams_per_month' => ['required', 'integer', 'min:1'],
+            'max_exams_per_month' => ['nullable', 'integer', 'min:1'],
             'exam_credits_per_cycle' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'period_months' => ['nullable', 'integer', 'in:0,1,3,6,12'],
+            'tier' => ['nullable', 'in:pilot,class,semester,onprem'],
+            'overage_price' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'setup_fee' => ['nullable', 'numeric', 'min:0', 'max:10000000000'],
             'ai_credits_per_cycle' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'max_students_per_exam' => ['required', 'integer', 'min:1'],
             'storage_limit_gb' => ['required', 'integer', 'min:1'],
@@ -735,8 +745,13 @@ Route::middleware(['auth'])->group(function () {
             'name' => strtoupper($validated['name']),
             'display_name' => $validated['display_name'],
             'price' => $validated['price'],
-            'max_exams_per_month' => $validated['max_exams_per_month'],
+            'max_exams_per_month' => $validated['max_exams_per_month'] ?? 9999,
             'exam_credits_per_cycle' => $validated['exam_credits_per_cycle'] ?? null,
+            'period_months' => $validated['period_months'] ?? 1,
+            'billing_cycle' => match ((int) ($validated['period_months'] ?? 1)) { 0 => 'ONCE', 12 => 'YEARLY', default => 'MONTHLY' },
+            'tier' => $validated['tier'] ?? 'semester',
+            'overage_price' => isset($validated['overage_price']) && $validated['overage_price'] > 0 ? $validated['overage_price'] : null,
+            'setup_fee' => isset($validated['setup_fee']) && $validated['setup_fee'] > 0 ? $validated['setup_fee'] : null,
             'ai_credits_per_cycle' => $validated['ai_credits_per_cycle'] ?? null,
             'max_students_per_exam' => $validated['max_students_per_exam'],
             'storage_limit_gb' => $validated['storage_limit_gb'],
@@ -756,8 +771,12 @@ Route::middleware(['auth'])->group(function () {
         $validated = $request->validate([
             'display_name' => ['required', 'string', 'max:100'],
             'price' => ['required', 'numeric', 'min:0'],
-            'max_exams_per_month' => ['required', 'integer', 'min:1'],
+            'max_exams_per_month' => ['nullable', 'integer', 'min:1'],
             'exam_credits_per_cycle' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'period_months' => ['nullable', 'integer', 'in:0,1,3,6,12'],
+            'tier' => ['nullable', 'in:pilot,class,semester,onprem'],
+            'overage_price' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'setup_fee' => ['nullable', 'numeric', 'min:0', 'max:10000000000'],
             'ai_credits_per_cycle' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'max_students_per_exam' => ['required', 'integer', 'min:1'],
             'storage_limit_gb' => ['required', 'integer', 'min:1'],
@@ -769,8 +788,13 @@ Route::middleware(['auth'])->group(function () {
         $plan->update([
             'display_name' => $validated['display_name'],
             'price' => $validated['price'],
-            'max_exams_per_month' => $validated['max_exams_per_month'],
+            'max_exams_per_month' => $validated['max_exams_per_month'] ?? $plan->max_exams_per_month,
             'exam_credits_per_cycle' => $validated['exam_credits_per_cycle'] ?? null,
+            'period_months' => $validated['period_months'] ?? $plan->period_months,
+            'billing_cycle' => match ((int) ($validated['period_months'] ?? $plan->period_months)) { 0 => 'ONCE', 12 => 'YEARLY', default => 'MONTHLY' },
+            'tier' => $validated['tier'] ?? $plan->tier,
+            'overage_price' => array_key_exists('overage_price', $validated) ? ($validated['overage_price'] > 0 ? $validated['overage_price'] : null) : $plan->overage_price,
+            'setup_fee' => array_key_exists('setup_fee', $validated) ? ($validated['setup_fee'] > 0 ? $validated['setup_fee'] : null) : $plan->setup_fee,
             'ai_credits_per_cycle' => $validated['ai_credits_per_cycle'] ?? null,
             'max_students_per_exam' => $validated['max_students_per_exam'],
             'storage_limit_gb' => $validated['storage_limit_gb'],
@@ -1177,11 +1201,11 @@ Route::middleware(['auth'])->group(function () {
         // The ACTIVE organization (also for a Super Admin viewing a school) — never the account's own org
         $org = app(TenantContext::class)->current();
 
-        // exam credits replace the monthly cap (the cap is the default allowance): docs/SYSTEM_GUIDE.md, "Tín dụng"
+        // exam credits count attempts (taken when a candidate starts): an exam nobody could sit is refused up front
         $credits = app(\App\Services\CreditService::class);
-        $examCost = \App\Support\SystemAi::examCost();
-        if ($credits->balance($org, 'exam') < $examCost) {
-            return back()->withErrors(['message' => (new \App\Exceptions\InsufficientCredits('exam', $credits->balance($org, 'exam'), $examCost))->getMessage()]);
+        $examCost = 0;
+        if (!$credits->canStartAttempt($org)) {
+            return back()->withErrors(['message' => (new \App\Exceptions\InsufficientCredits('exam', 0, 1))->getMessage()]);
         }
 
         $validated = $request->validate([
@@ -1271,8 +1295,6 @@ Route::middleware(['auth'])->group(function () {
 
                 $exam->proctors()->sync($syncProctors($org->id, $validated['proctor_ids'] ?? [], $currentUser->id));
                 $exam->excludedStudents()->sync(\App\Support\Roster::onlyEnrolled((int) $exam->course_id, $validated['excluded_student_ids'] ?? []));
-                $credits->consume($org, 'exam', $examCost, "exam:{$exam->id}", $exam->title);
-
                 return $exam;
             });
         } catch (\App\Exceptions\InsufficientCredits $e) {

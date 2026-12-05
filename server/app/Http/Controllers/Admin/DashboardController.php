@@ -74,7 +74,7 @@ class DashboardController extends Controller
             'problem-banks' => fn () => ['questionSets' => $this->questionSets($org), 'courses' => $this->courses($org)],
             // platform: plan catalogue + invoice ledger; school: read-only quota of its own plan
             'saas-plans' => fn () => [
-                'plans' => Plan::all(),
+                'plans' => Plan::orderBy('sort_order')->orderBy('price')->get(),
                 'myOrgQuota' => $this->orgQuota($org),
                 ...($this->tenant->capabilities()['billing'] ? ['invoices' => $this->invoices(), 'invoiceOrgs' => $this->invoiceOrgs()] : []),
                 ...($this->tenant->capabilities()['quota'] ? ['credits' => $this->orgCredits($org)] : []),
@@ -136,6 +136,8 @@ class DashboardController extends Controller
 
         return [
             'exam_credits' => $c->exam_credits,
+            'exam_overage' => (int) $c->exam_overage,
+            'overage_price' => app(\App\Services\CreditService::class)->cycle($org)['plan']->overage_price,
             'ai_credits' => $c->ai_credits,
             'exam_allowance' => $c->exam_allowance,
             'ai_allowance' => $c->ai_allowance,
@@ -181,7 +183,7 @@ class DashboardController extends Controller
             ->withQueryString();
 
         return [
-            'plans' => Plan::all(['id', 'name', 'display_name', 'max_exams_per_month', 'has_ai_proctoring']),
+            'plans' => Plan::orderBy('sort_order')->get(['id', 'name', 'display_name', 'max_exams_per_month', 'has_ai_proctoring']),
             'organizations' => $page->getCollection()->map(fn ($o) => [
                 'id' => $o->id,
                 'name' => $o->name,

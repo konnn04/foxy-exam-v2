@@ -104,6 +104,13 @@ export interface PlanItem {
   display_name: string;
   price: number;
   billing_cycle: 'ONCE' | 'MONTHLY' | 'YEARLY';
+  /** 0 = one-off (class pack, pilot): the allowance is granted once */
+  period_months: number;
+  tier: 'pilot' | 'class' | 'semester' | 'onprem';
+  /** price of one attempt past the allowance; null = attempts stop at 0 */
+  overage_price: number | null;
+  setup_fee: number | null;
+  sort_order?: number;
   max_exams_per_month: number;
   /** null = default (exam: max_exams_per_month, AI: 30; FREE AI: 5) */
   exam_credits_per_cycle: number | null;
@@ -138,6 +145,8 @@ export interface LedgerPage {
 /** Read-only balances of the active organization (/admin/saas-plans). */
 export interface OrgCredits {
   exam_credits: number;
+  exam_overage?: number;
+  overage_price?: number | null;
   ai_credits: number;
   exam_allowance: number;
   ai_allowance: number;

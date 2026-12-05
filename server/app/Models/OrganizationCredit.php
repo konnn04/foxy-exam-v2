@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class OrganizationCredit extends Model
 {
     protected $fillable = [
-        'organization_id', 'exam_credits', 'ai_credits', 'exam_allowance', 'ai_allowance',
+        'organization_id', 'exam_credits', 'ai_credits', 'exam_overage', 'exam_allowance', 'ai_allowance',
         'cycle_key', 'renews_at', 'last_topup_at', 'allow_system_ai', 'notices',
     ];
 
     protected $casts = [
         'exam_credits' => 'integer',
+        'exam_overage' => 'integer',
         'ai_credits' => 'integer',
         'exam_allowance' => 'integer',
         'ai_allowance' => 'integer',
