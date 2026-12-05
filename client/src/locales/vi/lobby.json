@@ -189,7 +189,7 @@
   "lobby.stepDesc.enroll": "Kỳ thi này xác minh danh tính bằng khuôn mặt nhưng bạn chưa đăng ký khuôn mặt. Quét mã QR bằng điện thoại và làm theo hướng dẫn (khoảng 1 phút); trang này tự chuyển sang bước tiếp theo khi xong.",
   "lobby.stepDesc.system": "Kiểm tra kết nối, lịch thi, màn hình, môi trường máy và các ứng dụng bị cấm. Các mục màu đỏ cần được khắc phục trước khi tiếp tục.",
   "lobby.stepDesc.camera": "Chọn camera dùng để thi. Ngồi thẳng, đủ sáng và nhìn vào camera cho tới khi thấy rõ khuôn mặt.",
-  "lobby.stepDesc.identity": "Giữ mặt trước màn hình: màn hình sẽ nháy vài màu, sau đó làm theo yêu cầu chớp mắt và quay đầu để xác nhận bạn là người thật trước camera.",
+  "lobby.stepDesc.identity": "Giữ mặt trước màn hình: màn hình sẽ nháy vài màu, sau đó chớp mắt và quay đầu theo hình gợi ý. Cuối cùng hệ thống đối chiếu khuôn mặt với khuôn mặt bạn đã đăng ký.",
   "lobby.stepDesc.mic": "Nói thử vài câu và xem mức âm thanh thay đổi.",
   "lobby.stepDesc.screen": "Chia sẻ toàn bộ màn hình để giám thị theo dõi bài làm trong giờ thi.",
   "lobby.stepDesc.phone": "Quét mã QR bằng điện thoại, đặt điện thoại nằm ngang ở góc bàn sao cho thấy bạn ở một bên và màn hình laptop ở bên kia. Kết quả kiểm tra góc đặt hiện ở đây và trên điện thoại.",
@@ -200,5 +200,15 @@
   "lobby.liveness.flash": "Giữ yên mặt trước màn hình, màn hình sắp nháy màu…",
   "lobby.liveness.flashHint": "Đang kiểm tra camera thật, giữ yên mặt trước màn hình",
   "lobby.mic.recorded": "Âm thanh từ micro được ghi cùng video trong giờ thi để giám thị nghe lại.",
-  "lobby.mic.notRecorded": "Micro chỉ dùng để phát hiện tiếng nói ngay trên máy, âm thanh không được ghi lại."
+  "lobby.mic.notRecorded": "Micro chỉ dùng để phát hiện tiếng nói ngay trên máy, âm thanh không được ghi lại.",
+  "lobby.check.identity": "Đối chiếu khuôn mặt đã đăng ký",
+  "lobby.identity.idle": "Tự đối chiếu sau khi kiểm tra người thật",
+  "lobby.identity.checking": "Đang đối chiếu khuôn mặt với khuôn mặt đã đăng ký…",
+  "lobby.identity.noImage": "Chưa lấy được hình từ camera",
+  "lobby.identity.skipped": "Máy chủ chưa bật dịch vụ đối chiếu khuôn mặt, bỏ qua bước này",
+  "lobby.identity.failed": "Không đối chiếu được khuôn mặt, thử lại",
+  "lobby.identity.retry": "Đối chiếu lại",
+  "lobby.liveness.stepShort": "Bước {n}/2",
+  "lobby.liveness.turnBack": "Giờ nhìn thẳng lại vào màn hình",
+  "lobby.liveness.blinkCount": "Đã chớp {n}/{total} lần"
 }

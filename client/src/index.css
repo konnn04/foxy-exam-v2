@@ -152,6 +152,35 @@ textarea,
   animation: foxy-pulse 1.6s ease-in-out infinite;
 }
 
+/* presence check cues: an eye that blinks, a head that turns, arrows that point to the sides */
+@keyframes foxy-blink {
+  0%, 35%, 65%, 100% { transform: scaleY(0); }
+  45%, 55% { transform: scaleY(1); }
+}
+.foxy-lid {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: foxy-blink 1.4s ease-in-out infinite;
+}
+@keyframes foxy-turn {
+  0%, 100% { transform: translateX(0) scaleX(1); }
+  30% { transform: translateX(-7px) scaleX(0.78); }
+  50% { transform: translateX(0) scaleX(1); }
+  75% { transform: translateX(7px) scaleX(0.78); }
+}
+.foxy-head {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: foxy-turn 2.2s ease-in-out infinite;
+}
+@keyframes foxy-nudge-l { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-8px); } }
+@keyframes foxy-nudge-r { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(8px); } }
+.foxy-nudge-left { animation: foxy-nudge-l 1s ease-in-out infinite; }
+.foxy-nudge-right { animation: foxy-nudge-r 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .foxy-lid, .foxy-head, .foxy-nudge-left, .foxy-nudge-right { animation: none; }
+}
+
 /* Syntax colours (Prism token classes) — light and dark */
 .token.comment, .token.prolog, .token.doctype, .token.cdata { color: #8a8f98; font-style: italic; }
 .token.punctuation { color: #6b7280; }

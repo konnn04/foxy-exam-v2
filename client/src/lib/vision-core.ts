@@ -175,7 +175,7 @@ export class AttentionTracker {
 export type LivenessStep = "blink" | "turn";
 
 const STEP_TIME_S = 10;
-const BLINKS_NEEDED = 2;
+export const BLINKS_NEEDED = 2;
 
 export interface LivenessState {
   step: LivenessStep | null;
@@ -183,7 +183,12 @@ export interface LivenessState {
   progress: number;
   done: boolean;
   failed: boolean;
+  /** blinks counted in the current blink step */
+  blinks: number;
+  /** the head went far enough to the side in the current turn step (now it must come back) */
+  turned: boolean;
 }
+
 
 /**
  * A still photo or a printed face cannot blink twice and turn the head. The two steps come in random order, each
@@ -211,7 +216,7 @@ export class LivenessChallenge {
       else if (r.faces === 1) this.advance(r, now);
     }
     const done = this.result === "done";
-    return { step: done ? null : this.steps[this.index], progress: done ? 1 : this.index / this.steps.length, done, failed: this.result === "failed" };
+    return { step: done ? null : this.steps[this.index], progress: done ? 1 : this.index / this.steps.length, done, failed: this.result === "failed", blinks: this.blinks, turned: this.turned };
   }
 
   private advance(r: FrameReading, now: number) {

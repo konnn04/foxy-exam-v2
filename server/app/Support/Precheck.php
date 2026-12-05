@@ -46,7 +46,7 @@ final class Precheck
     }
 
     /** @return string[] what blocks this candidate from starting, in $locale (default: the request's); empty = passed */
-    public static function evaluate(Exam $exam, array $checks, array $env, ?string $locale = null): array
+    public static function evaluate(Exam $exam, array $checks, array $env, ?string $locale = null, ?User $user = null): array
     {
         $cfg = MonitoringConfig::normalize(array_merge(['ai_face_check' => true], (array) $exam->monitoring_config));
         $reasons = [];
@@ -91,6 +91,10 @@ final class Precheck
         if ($missing) {
             $reasons[] = $t('precheck.missing', ['list' => implode(', ', $missing)]);
         }
+        // the face in front of the camera must have matched the enrolled one at the lobby's presence step
+        if ($user && !empty($cfg['ai_identity']) && !$dev && IdentityCheck::available() && !IdentityCheck::passed($exam, $user)) {
+            $reasons[] = $t('precheck.identity');
+        }
 
         return $reasons;
     }
@@ -124,7 +128,7 @@ final class Precheck
      */
     public static function record(Request $request, User $user, Exam $exam, array $checks, array $env, array $device): array
     {
-        $reasons = self::evaluate($exam, $checks, $env, 'vi');
+        $reasons = self::evaluate($exam, $checks, $env, 'vi', $user);
         $token = $reasons ? null : Str::random(48);
         $row = ExamPrecheck::create([
             'user_id' => $user->id,
@@ -132,7 +136,7 @@ final class Precheck
             'token_hash' => $token ? hash('sha256', $token) : null,
             'passed' => !$reasons,
             'reasons' => $reasons ?: null,
-            'checks' => array_intersect_key($checks, array_flip(['network', 'exam', 'display', 'apps', 'camera', 'face', 'liveness', 'flash', 'enroll', 'phone', 'mic', 'screen'])),
+            'checks' => array_intersect_key($checks, array_flip(['network', 'exam', 'display', 'apps', 'camera', 'face', 'liveness', 'flash', 'identity', 'enroll', 'phone', 'mic', 'screen'])),
             'env' => self::cleanEnv($env),
             'fingerprint' => isset($device['fingerprint']) ? Str::limit((string) $device['fingerprint'], 80, '') : null,
             'boot_time' => isset($env['boot_time']) ? (int) $env['boot_time'] : null,
@@ -141,7 +145,7 @@ final class Precheck
             'expires_at' => $token ? now()->addMinutes(max(1, (int) config('foxy.precheck.ttl'))) : null,
         ]);
 
-        return [$row, $token, $reasons && app()->getLocale() !== 'vi' ? self::evaluate($exam, $checks, $env) : $reasons];
+        return [$row, $token, $reasons && app()->getLocale() !== 'vi' ? self::evaluate($exam, $checks, $env, null, $user) : $reasons];
     }
 
     /** The passed, unused, unexpired precheck behind $token for this candidate, exam and machine. */
