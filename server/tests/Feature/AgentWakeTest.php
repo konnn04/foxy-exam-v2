@@ -21,8 +21,13 @@ class AgentWakeTest extends TestCase
     {
         parent::setUp();
         $this->seed();
-        config(['services.ai_agent.url' => 'http://agent.test', 'services.ai_agent.token' => 'tok', 'foxy.precheck.required' => false]);
-        Http::fake(['agent.test/*' => Http::response(['ok' => true])]);
+        // every AI service is faked: the test must not depend on what .env points at (CI copies .env.example)
+        config([
+            'services.ai_agent.url' => 'http://agent.test', 'services.ai_agent.token' => 'tok',
+            'services.ai_face.url' => 'http://face.test', 'services.ai_objects.url' => 'http://objects.test',
+            'services.ai_worker.enforce' => true, 'foxy.precheck.required' => false,
+        ]);
+        Http::fake(['agent.test/*' => Http::response(['ok' => true]), 'face.test/*' => Http::response(['ok' => true]), 'objects.test/*' => Http::response(['ok' => true])]);
         $this->student = User::where('username', 'student01')->firstOrFail();
         Sanctum::actingAs($this->student);
     }
