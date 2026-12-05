@@ -786,8 +786,29 @@ Route::middleware(['auth'])->group(function () {
             return back()->withErrors(['message' => 'Không thể xóa gói FREE mặc định của hệ thống!']);
         }
 
+        // subscriptions keep their plan forever (history, invoices): a plan in use cannot be deleted
+        $current = $plan->subscriptions()->whereIn('status', ['ACTIVE', 'TRIAL'])->distinct()->count('organization_id');
+        if ($current > 0) {
+            return back()->with('error', "Không thể xóa: {$current} tổ chức đang dùng gói này. Hãy chuyển họ sang gói khác trước.");
+        }
+        if ($plan->subscriptions()->exists()) {
+            $plan->update(['is_active' => false]);
+            \Illuminate\Support\Facades\Cache::forget('public_facts.plans');
+
+            return back()->with('success', 'Gói đã có lịch sử thuê nên được chuyển sang ngừng bán thay vì xóa.');
+        }
+
         $plan->delete();
-        return redirect('/admin/saas-plans');
+        \Illuminate\Support\Facades\Cache::forget('public_facts.plans');
+        return redirect('/admin/saas-plans')->with('success', 'Đã xóa gói');
+    });
+
+    Route::post('/admin/plans/{id}/activate', function (Request $request, $id) use ($checkIsRootAdmin) {
+        $checkIsRootAdmin($request);
+        Plan::findOrFail($id)->update(['is_active' => true]);
+        \Illuminate\Support\Facades\Cache::forget('public_facts.plans');
+
+        return back()->with('success', 'Đã mở bán lại gói');
     });
 
     // ==========================================

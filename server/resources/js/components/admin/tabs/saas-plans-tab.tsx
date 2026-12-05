@@ -100,7 +100,7 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
   const remove = async (plan: PlanItem) => {
     const ok = await dialog.confirm({
       title: `Xóa gói “${plan.display_name}”?`,
-      text: 'Các tổ chức đang dùng gói này cần được chuyển sang gói khác trước.',
+      text: 'Tổ chức đang dùng gói phải được chuyển sang gói khác trước. Gói từng có người thuê sẽ được chuyển sang ngừng bán thay vì xóa.',
       tone: 'danger',
       confirmLabel: 'Xóa gói',
     });
@@ -141,6 +141,14 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
                 <div className="min-w-0 flex-1">
                   <div className="font-mono text-xs text-muted-foreground">{p.name}</div>
                   <div className="mt-0.5 font-semibold">{p.display_name}</div>
+                  {p.is_active === false && (
+                    <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="rounded border px-1.5 py-0.5">Ngừng bán</span>
+                      <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => router.post(`/admin/plans/${p.id}/activate`, {}, { preserveScroll: true })}>
+                        Mở bán lại
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <IconButton icon={Pencil} label="Sửa" onClick={() => open(p)} />
                 {p.name !== 'FREE' && <IconButton icon={Trash2} label="Xóa" danger onClick={() => remove(p)} />}
