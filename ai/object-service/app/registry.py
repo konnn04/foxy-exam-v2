@@ -41,12 +41,8 @@ MODELS: dict[str, ModelSpec] = {
         ModelSpec("fasterrcnn_mobilenet_v3_large_fpn", "torchvision", "BSD-3-Clause", "fast, better on small objects"),
         ModelSpec("retinanet_resnet50_fpn_v2", "torchvision", "BSD-3-Clause", "accurate, slow on CPU"),
         ModelSpec("fasterrcnn_resnet50_fpn_v2", "torchvision", "BSD-3-Clause", "most accurate torchvision model, needs a GPU"),
-        ModelSpec("yolov8n", "yolo", "AGPL-3.0", "ultralytics, very fast"),
-        ModelSpec("yolov8s", "yolo", "AGPL-3.0", "ultralytics, fast"),
-        ModelSpec("yolov8m", "yolo", "AGPL-3.0", "ultralytics, accurate"),
         ModelSpec("yolo11n", "yolo", "AGPL-3.0", "ultralytics, very fast"),
         ModelSpec("yolo11s", "yolo", "AGPL-3.0", "ultralytics, fast"),
-        ModelSpec("yolo11m", "yolo", "AGPL-3.0", "ultralytics, accurate"),
     )
 }
 DEFAULT_MODEL = "ssdlite320_mobilenet_v3_large"

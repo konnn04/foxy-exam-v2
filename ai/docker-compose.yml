@@ -29,7 +29,7 @@ services:
       OMP_NUM_THREADS: ${AI_THREADS:-2}
       PROHIBITED_LABELS: ${PROHIBITED_LABELS:-cell phone,laptop,book,remote,tv}
       OBJECT_MODEL: ${OBJECT_MODEL:-ssdlite320_mobilenet_v3_large}
-      OBJECT_MAX_LOADED: ${OBJECT_MAX_LOADED:-2}
+      OBJECT_MAX_LOADED: ${OBJECT_MAX_LOADED:-1}
     volumes:
       - ai_models:/models
 

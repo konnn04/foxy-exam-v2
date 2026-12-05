@@ -76,10 +76,10 @@ async def test_the_tuned_windows_and_cooldowns_drive_the_rules():
 
 
 def test_settings_are_clamped_and_need_never_exceeds_the_window():
-    s = AgentSettings().merged({"face_fps": 50, "object_fps": "0.01", "device_window": 2, "device_need": 9, "object_min_score": "x", "bogus": 1, "object_model": " yolov8n "})
+    s = AgentSettings().merged({"face_fps": 50, "object_fps": "0.01", "device_window": 2, "device_need": 9, "object_min_score": "x", "bogus": 1, "object_model": " yolo11n "})
     assert s.face_fps == 5 and s.object_fps == 0.2
     assert s.device_window == 2 and s.device_need == 2
-    assert s.object_min_score == 0.5 and s.object_model == "yolov8n"
+    assert s.object_min_score == 0.5 and s.object_model == "yolo11n"
     assert isinstance(s.device_window, int)
 
 
@@ -136,14 +136,14 @@ async def test_detect_sends_the_tuned_score_and_model_and_falls_back_when_the_mo
 
     def handler(req: httpx.Request) -> httpx.Response:
         seen.append(dict(req.url.params))
-        if req.url.params.get("model") == "yolov8n":
+        if req.url.params.get("model") == "yolo11n":
             return httpx.Response(422, json={"detail": "not installed"})
         return httpx.Response(200, json={"objects": [{"label": "book", "score": 0.8, "bbox": [0, 0, 1, 1]}], "prohibited": ["book"]})
 
-    settings = AgentSettings(object_min_score=0.65, object_model="yolov8n")
+    settings = AgentSettings(object_min_score=0.65, object_model="yolo11n")
     ai = AI(CFG, httpx.AsyncClient(transport=httpx.MockTransport(handler)), settings=lambda: settings)
     best, objects = await ai.detect(b"jpeg")
     assert best == {"book": 0.8}
-    assert seen == [{"min_score": "0.65", "model": "yolov8n"}, {"min_score": "0.65"}]
+    assert seen == [{"min_score": "0.65", "model": "yolo11n"}, {"min_score": "0.65"}]
     await ai.detect(b"jpeg")
     assert seen[-1] == {"min_score": "0.65"}, "a refused model is not asked for on every frame"

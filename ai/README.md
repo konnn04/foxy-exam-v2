@@ -103,9 +103,9 @@ and set `AI_AGENT_URL` in the core so exams that need AI wait for the agent's `/
 | `fasterrcnn_mobilenet_v3_large_fpn` | torchvision | BSD-3-Clause | fast, better on small objects |
 | `retinanet_resnet50_fpn_v2` | torchvision | BSD-3-Clause | accurate, slow on CPU |
 | `fasterrcnn_resnet50_fpn_v2` | torchvision | BSD-3-Clause | most accurate torchvision model, wants a GPU |
-| `yolov8n/s/m`, `yolo11n/s/m` | ultralytics | **AGPL-3.0** | optional, only in an image built with `YOLO=1` |
+| `yolo11n`, `yolo11s` | ultralytics | **AGPL-3.0** | optional, only in an image built with `YOLO=1` |
 
-Models load on first use (weights download to `/models`), at most `OBJECT_MAX_LOADED` (default 2) stay in memory and
+Models load on first use (weights download to `/models`), at most `OBJECT_MAX_LOADED` (default 1: switching model unloads the previous one) stay in memory and
 the least recently used one is unloaded (a GTX 1650 with 4 GB holds two comfortably). Every model's labels are mapped
 onto the 80 COCO names torchvision uses (`app/registry.py`), so `PROHIBITED_LABELS` and the exams' lists work with any
 of them. `/health` reports the device, the loaded models and the installed ones; the admin page greys out the others.
