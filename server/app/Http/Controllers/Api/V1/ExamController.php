@@ -28,11 +28,8 @@ class ExamController extends Controller
             ], 404);
         }
 
-        $exam = $attempt->exam()->with([
-            'programmingProblems' => function ($query) {
-                $query->with('sampleTestCases');
-            }
-        ])->first();
+        $exam = $attempt->exam()->first();
+        $problems = $exam->paperProblems()->with('sampleTestCases')->get();
 
         // Calculate remaining seconds
         $attempt->setRelation('exam', $exam);
@@ -50,7 +47,7 @@ class ExamController extends Controller
                     'remaining_seconds' => $remainingSeconds,
                     'monitoring_config' => $exam->monitoring_config,
                 ],
-                'problems' => $exam->programmingProblems->map(function ($p) {
+                'problems' => $problems->values()->map(function ($p) {
                     return [
                         'id' => $p->id,
                         'order' => $p->order,
@@ -59,7 +56,7 @@ class ExamController extends Controller
                         'difficulty' => $p->difficulty,
                         'time_limit_ms' => $p->time_limit_ms,
                         'memory_limit_mb' => $p->memory_limit_mb,
-                        'allowed_languages' => $p->allowed_languages,
+                        'allowed_languages' => $p->allowed_languages ?: ['cpp', 'python', 'java'],
                         'starter_templates' => $p->starter_templates,
                         'sample_test_cases' => $p->sampleTestCases->map(fn($tc) => [
                             'input' => $tc->input_data,

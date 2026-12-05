@@ -1,117 +1,123 @@
-import { useState } from 'react';
-import { BrainCircuit, CloudOff, Code2, Cpu, FileSearch, ListChecks, RadioTower, ScanEye, Smartphone, type LucideIcon } from 'lucide-react';
+import { BrainCircuit, Code2, Cpu, FileSearch, ListChecks, ClipboardList, MonitorSmartphone, RadioTower, ScanEye, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react';
 import { SectionHead } from '@/components/public/blocks';
 import { useSite } from '@/hooks/use-site';
 
 type L = { vi: string; en: string };
 
-interface Advantage {
+interface Leaf {
   icon: LucideIcon;
   tech: string;
   title: L;
   desc: L;
 }
 
-const ADVANTAGES: Advantage[] = [
+interface Branch {
+  icon: LucideIcon;
+  title: L;
+  leaves: Leaf[];
+}
+
+const BRANCHES: Branch[] = [
   {
-    icon: Cpu,
-    tech: 'Rust · Tauri',
-    title: { vi: 'App thi viết bằng Rust: nhanh, nhẹ, khó qua mặt', en: 'Exam app written in Rust: fast, light, hard to fool' },
-    desc: {
-      vi: 'Không đóng gói cả trình duyệt như Electron nên bộ cài nhỏ, mở nhanh và ít tốn RAM trên laptop sinh viên. Bàn phím, cửa sổ, tiến trình, màn hình và thiết bị USB được theo dõi ngay ở tầng hệ điều hành, phần mềm cấm bị đóng ngay khi vừa mở.',
-      en: 'No bundled browser like Electron, so the installer is small, starts fast and uses little RAM on student laptops. Keyboard, windows, processes, displays and USB devices are watched at the OS level, and banned apps are closed the moment they open.',
-    },
+    icon: MonitorSmartphone,
+    title: { vi: 'Trên máy thí sinh', en: 'On the candidate’s machine' },
+    leaves: [
+      {
+        icon: Cpu,
+        tech: 'Rust · Tauri',
+        title: { vi: 'App thi viết bằng Rust', en: 'Exam app written in Rust' },
+        desc: {
+          vi: 'Bộ cài nhỏ, mở nhanh, ít tốn RAM. Bàn phím, cửa sổ, tiến trình, màn hình và USB được theo dõi ở tầng hệ điều hành; phần mềm cấm bị đóng ngay khi vừa mở.',
+          en: 'Small installer, fast start, little RAM. Keyboard, windows, processes, displays and USB are watched at the OS level; banned apps close the moment they open.',
+        },
+      },
+      {
+        icon: BrainCircuit,
+        tech: 'MediaPipe · YAMNet',
+        title: { vi: 'AI chạy ngay trên máy', en: 'AI on the device' },
+        desc: {
+          vi: 'Khuôn mặt, hướng nhìn, chớp mắt và tiếng nói được nhận diện trên CPU, không cần card đồ hoạ, vẫn chạy khi mạng yếu.',
+          en: 'Face, gaze, blink and speech detection on the CPU, no graphics card, still working on a weak network.',
+        },
+      },
+      {
+        icon: Smartphone,
+        tech: 'QR · Không cài app',
+        title: { vi: 'Điện thoại thành camera phụ', en: 'A phone as second camera' },
+        desc: {
+          vi: 'Quét mã QR là điện thoại quay góc nghiêng bàn thi. Nhấc máy hay tắt màn hình đều bị phát hiện.',
+          en: 'Scan a QR code and the phone films the desk from the side. Lifting it or turning the screen off is detected.',
+        },
+      },
+    ],
   },
   {
-    icon: BrainCircuit,
-    tech: 'MediaPipe · YAMNet',
-    title: { vi: 'AI chạy ngay trên máy thí sinh', en: 'AI runs on the candidate’s own machine' },
-    desc: {
-      vi: 'Nhận diện khuôn mặt, hướng nhìn, chớp mắt và tiếng nói ngay trên CPU, không cần card đồ hoạ. Phản hồi tức thì, vẫn chạy khi mạng yếu, và chỉ kết quả được gửi đi thay vì toàn bộ luồng dữ liệu thô.',
-      en: 'Face, gaze, blink and speech detection run on the CPU with no graphics card. Instant feedback, keeps working on a weak network, and only the findings are sent instead of raw streams.',
-    },
+    icon: ClipboardList,
+    title: { vi: 'Đề thi và bài làm', en: 'Papers and answers' },
+    leaves: [
+      {
+        icon: ListChecks,
+        tech: 'Trắc nghiệm · Tự luận',
+        title: { vi: 'Đủ dạng câu hỏi', en: 'Every question type' },
+        desc: {
+          vi: 'Một hoặc nhiều đáp án, đúng sai, điền khuyết, tự luận, nhóm câu theo đoạn văn, câu nghe. Mỗi thí sinh rút đề ngẫu nhiên theo tỉ lệ độ khó.',
+          en: 'Single and multiple choice, true/false, fill in the blanks, essays, passage groups, listening. Each candidate draws a random paper by difficulty.',
+        },
+      },
+      {
+        icon: Code2,
+        tech: 'C/C++ · Python · Java',
+        title: { vi: 'Thi lập trình như trên máy thật', en: 'Coding exams like a real machine' },
+        desc: {
+          vi: 'Trình soạn code tô màu, chạy thử với terminal và test mẫu ngay trong app, code nháp tự lưu. Giảng viên xem lại từng lần nộp.',
+          en: 'A highlighted editor, test runs with a terminal and sample tests inside the app, drafts saved automatically. Teachers review every submission.',
+        },
+      },
+    ],
   },
   {
-    icon: ListChecks,
-    tech: 'Trắc nghiệm · Tự luận',
-    title: { vi: 'Đủ dạng câu hỏi', en: 'Every question type' },
-    desc: {
-      vi: 'Một hoặc nhiều đáp án, đúng sai, điền khuyết, tự luận, nhóm câu theo đoạn văn, câu nghe. Đề rút ngẫu nhiên theo tỉ lệ độ khó cho từng thí sinh.',
-      en: 'Single and multiple choice, true/false, fill in the blanks, essays, passage groups and listening. Each candidate draws a random paper by difficulty ratio.',
-    },
-  },
-  {
-    icon: Code2,
-    tech: 'C/C++ · Python · Java',
-    title: { vi: 'Thi lập trình như trên máy thật', en: 'Coding exams like on a real machine' },
-    desc: {
-      vi: 'Trình soạn code có tô màu, chạy thử với terminal ngay trong app, nộp bài chấm theo test case. Code nháp được tự lưu.',
-      en: 'A highlighted editor, test runs with a terminal inside the app, submissions graded by test cases. Drafts are saved automatically.',
-    },
-  },
-  {
-    icon: RadioTower,
-    tech: 'Go · WebRTC',
-    title: { vi: 'Giám sát cả phòng thi theo thời gian thực', en: 'A whole room, live' },
-    desc: {
-      vi: 'Camera, màn hình và âm thanh của mọi thí sinh trên một lưới. Cảnh báo thông minh chỉ bật khi vi phạm nặng hoặc lặp lại, giám thị không bị ngập thông báo.',
-      en: 'Every candidate’s camera, screen and sound on one grid. Smart alerts fire only for serious or repeated violations, so proctors are not flooded.',
-    },
-  },
-  {
-    icon: ScanEye,
-    tech: 'YOLO · Face match',
-    title: { vi: 'AI máy chủ khoá bài ngay', en: 'Server AI locks the paper at once' },
-    desc: {
-      vi: 'Thấy điện thoại, sách, người thứ hai hay khuôn mặt khác người đăng ký là bài bị che ngay, cho tới khi thí sinh khắc phục hoặc xác thực lại.',
-      en: 'A phone, a book, a second person or a different face covers the paper at once, until the candidate fixes it or verifies again.',
-    },
-  },
-  {
-    icon: Smartphone,
-    tech: 'QR · Không cài app',
-    title: { vi: 'Điện thoại thành camera phụ', en: 'A phone becomes the second camera' },
-    desc: {
-      vi: 'Quét mã QR là điện thoại quay góc nghiêng bàn thi, không cần cài thêm ứng dụng. Nhấc máy hay tắt màn hình đều bị phát hiện.',
-      en: 'Scan a QR code and the phone films the desk from the side, with nothing to install. Lifting it or turning the screen off is detected.',
-    },
-  },
-  {
-    icon: FileSearch,
-    tech: 'Clip · Nhật ký · Biên bản',
-    title: { vi: 'Bằng chứng rõ ràng, người quyết định', en: 'Clear evidence, people decide' },
-    desc: {
-      vi: 'Mỗi vi phạm kèm clip camera, màn hình và điện thoại, cùng nhật ký từng câu trả lời và phím gõ. Giám thị duyệt rồi mới xuất biên bản, hệ thống không tự phạt.',
-      en: 'Every violation comes with camera, screen and phone clips, plus a log of each answer and keystroke. Proctors review before a report is issued; the system never punishes on its own.',
-    },
+    icon: ShieldCheck,
+    title: { vi: 'Phòng thi và bằng chứng', en: 'Exam room and evidence' },
+    leaves: [
+      {
+        icon: RadioTower,
+        tech: 'Go · WebRTC',
+        title: { vi: 'Giám sát trực tiếp cả phòng', en: 'The whole room, live' },
+        desc: {
+          vi: 'Camera, màn hình và âm thanh của mọi thí sinh trên một lưới. Cảnh báo chỉ bật khi vi phạm nặng hoặc lặp lại.',
+          en: 'Every candidate’s camera, screen and sound on one grid. Alerts fire only for serious or repeated violations.',
+        },
+      },
+      {
+        icon: ScanEye,
+        tech: 'YOLO · Face match',
+        title: { vi: 'AI máy chủ khoá bài ngay', en: 'Server AI locks the paper' },
+        desc: {
+          vi: 'Điện thoại, sách, người thứ hai hay khuôn mặt khác người đăng ký: bài bị che cho tới khi thí sinh khắc phục hoặc xác thực lại.',
+          en: 'A phone, a book, a second person or a different face covers the paper until the candidate fixes it or verifies again.',
+        },
+      },
+      {
+        icon: FileSearch,
+        tech: 'Clip · Nhật ký · Biên bản',
+        title: { vi: 'Bằng chứng rõ, người quyết định', en: 'Clear evidence, people decide' },
+        desc: {
+          vi: 'Mỗi vi phạm kèm clip camera, màn hình, điện thoại và nhật ký từng câu trả lời. Giám thị duyệt rồi mới xuất biên bản.',
+          en: 'Each violation comes with camera, screen and phone clips plus a log of every answer. Proctors review before a report is issued.',
+        },
+      },
+    ],
   },
 ];
 
-function Shot({ src, icon: Icon, tech, big }: { src: string; icon: LucideIcon; tech: string; big: boolean }) {
-  const [failed, setFailed] = useState(false);
-  if (src && !failed) {
-    return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`w-full border-b border-slate-200 object-cover ${big ? 'aspect-video' : 'aspect-[16/10]'}`} />;
-  }
-  return (
-    <div className={`relative flex w-full items-center justify-center overflow-hidden border-b border-slate-200 bg-slate-50 ${big ? 'aspect-video' : 'aspect-[16/10]'}`}>
-      <div
-        className="absolute inset-0 opacity-60"
-        style={{ backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)', backgroundSize: '18px 18px' }}
-        aria-hidden
-      />
-      <Icon className={`relative text-blue-600/80 ${big ? 'size-16' : 'size-11'}`} strokeWidth={1.4} />
-      <span className="absolute bottom-3 left-3 rounded-md bg-white/90 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">{tech}</span>
-    </div>
-  );
-}
-
-/** What sets the product apart; each tile takes a screenshot from the site settings (media.advantage.N). */
+/** What sets the product apart, drawn as a tree: the product in the middle, three branches, one leaf per strength. */
 export default function Advantages() {
   const site = useSite();
   const lang = site.lang === 'en' ? 'en' : 'vi';
+  const brand = site.get('brand.name') || 'FoxyExam';
 
   return (
-    <section className="border-b border-slate-200 bg-white py-16 sm:py-24">
+    <section className="border-b border-slate-200 bg-slate-50/60 py-16 sm:py-24">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         <SectionHead
           eyebrow={lang === 'vi' ? 'Ưu điểm' : 'Why it works'}
@@ -122,19 +128,46 @@ export default function Advantages() {
               : 'One system for both quizzes and coding exams, running on the laptops students already own.'
           }
         />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-6">
-          {ADVANTAGES.map((a, i) => {
-            const big = i < 2;
-            return (
-              <article key={a.tech} className={`flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white ${big ? 'sm:col-span-1 lg:col-span-3' : 'lg:col-span-2'}`}>
-                <Shot src={site.get(`media.advantage.${i + 1}`)} icon={a.icon} tech={a.tech} big={big} />
-                <div className={big ? 'p-7' : 'p-6'}>
-                  <h3 className={`font-bold leading-snug text-slate-900 ${big ? 'text-[21px]' : 'text-[17px]'}`}>{a.title[lang]}</h3>
-                  <p className={`mt-2.5 leading-relaxed text-slate-600 ${big ? 'text-[15px]' : 'text-[14.5px]'}`}>{a.desc[lang]}</p>
-                </div>
-              </article>
-            );
-          })}
+
+        {/* root */}
+        <div className="flex flex-col items-center">
+          <div className="rounded-full bg-blue-600 px-7 py-3 text-lg font-extrabold tracking-tight text-white shadow-[0_8px_24px_-8px_rgba(37,99,235,0.6)]">{brand}</div>
+          <div className="h-8 w-px bg-blue-300" aria-hidden />
+        </div>
+
+        <div className="relative grid gap-10 lg:grid-cols-3 lg:gap-6">
+          {/* the bar that joins the three branches, desktop only */}
+          <div className="absolute left-[16.67%] right-[16.67%] top-0 hidden h-px bg-blue-300 lg:block" aria-hidden />
+
+          {BRANCHES.map((b) => (
+            <div key={b.title.en} className="relative flex flex-col items-stretch lg:pt-8">
+              <div className="absolute left-1/2 top-0 hidden h-8 w-px bg-blue-300 lg:block" aria-hidden />
+              <div className="mx-auto flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-[15px] font-bold text-slate-900">
+                <b.icon className="size-4 text-blue-600" />
+                {b.title[lang]}
+              </div>
+
+              <ul className="relative ml-5 mt-4 flex flex-col gap-3 border-l border-blue-200 pl-5">
+                {b.leaves.map((l) => (
+                  <li key={l.tech} className="relative">
+                    <span className="absolute -left-5 top-6 h-px w-5 bg-blue-200" aria-hidden />
+                    <div className="rounded-xl border border-slate-200 bg-white p-4">
+                      <div className="flex items-start gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600">
+                          <l.icon className="size-[18px]" strokeWidth={1.8} />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="text-[15.5px] font-bold leading-snug text-slate-900">{l.title[lang]}</h3>
+                          <p className="mt-0.5 text-[12px] font-semibold text-blue-700/80">{l.tech}</p>
+                        </div>
+                      </div>
+                      <p className="mt-2.5 text-[14px] leading-relaxed text-slate-600">{l.desc[lang]}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
       </div>
     </section>

@@ -89,6 +89,14 @@ class Exam extends Model
         return $this->hasMany(ProgrammingProblem::class)->orderBy('order');
     }
 
+    /** The problems a candidate gets: those of the exam's question set, plus any attached to the exam itself. */
+    public function paperProblems(): \Illuminate\Database\Eloquent\Builder
+    {
+        return ProgrammingProblem::query()
+            ->where(fn ($q) => $q->where('exam_id', $this->id)->when($this->question_set_id, fn ($q) => $q->orWhere('question_set_id', $this->question_set_id)))
+            ->orderBy('order')->orderBy('id');
+    }
+
     public function problems(): HasMany
     {
         return $this->programmingProblems();
