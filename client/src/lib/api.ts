@@ -660,6 +660,13 @@ export interface MobileCameraLink {
 export const issueMobileCamera = (examId: number) =>
   request<{ success: boolean; data: MobileCameraLink }>(`/student/exams/${examId}/mobile-camera`, { method: "POST" });
 
+/** The face in front of the camera against the enrolled one (lobby presence step). */
+export function verifyIdentity(examId: number, frame: Blob) {
+  const body = new FormData();
+  body.append("frame", frame, "face.jpg");
+  return request<{ match: boolean; problem: string | null; similarity: number | null; skipped?: boolean; message: string }>(`/student/exams/${examId}/identity/verify`, { method: "POST", body });
+}
+
 export function verifyMobileLayout(examId: number, frame: Blob) {
   const body = new FormData();
   body.append("frame", frame, "phone.jpg");

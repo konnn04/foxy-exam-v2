@@ -94,6 +94,7 @@ Route::prefix('v1')->group(function () {
             // Phone as an extra camera (link + QR in the lobby, layout check)
             Route::post('/exams/{exam}/mobile-camera', [\App\Http\Controllers\Api\V1\Student\MobileCameraController::class, 'issue'])->middleware(['biometric', 'throttle:20,1']);
             Route::get('/exams/{exam}/mobile-camera', [\App\Http\Controllers\Api\V1\Student\MobileCameraController::class, 'viewer']);
+            Route::post('/exams/{exam}/identity/verify', [\App\Http\Controllers\Api\V1\Student\IdentityController::class, 'verify'])->middleware(['biometric', 'throttle:20,1']);
             Route::post('/exams/{exam}/mobile-camera/verify', [\App\Http\Controllers\Api\V1\Student\MobileCameraController::class, 'verify'])->middleware('throttle:20,1');
 
             Route::post('/realtime/session', [RealtimeController::class, 'session'])->middleware('biometric');

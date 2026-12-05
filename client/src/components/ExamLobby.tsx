@@ -3,7 +3,8 @@ import { Camera, Check, Cpu, HardDrive, Loader2, Mic, Monitor, MonitorUp, QrCode
 import { Badge, Button, cx } from "./ui";
 import { DevPanel } from "./DevPanel";
 import { usePhoneCamera } from "../lib/phoneCamera";
-import { ApiError, getExam, getFaceChange, getFacePhoneLink, getFaceStatus, getHealth, requestFaceChange, startExam, submitPrecheck, type ExamDetail } from "../lib/api";
+import { ApiError, getExam, getFaceChange, getFacePhoneLink, getFaceStatus, getHealth, requestFaceChange, startExam, submitPrecheck, verifyIdentity, type ExamDetail } from "../lib/api";
+import { LivenessHint, type LivenessCue } from "./LivenessHint";
 import { envCheck, isElevated, isVirtualCamera, virtualCameraNames, type EnvCheck } from "../lib/environment";
 import QRCode from "qrcode";
 import { activeBypasses, bypass, IS_DEV } from "../lib/dev";
@@ -25,7 +26,7 @@ import { FLASH_CSS, runFlashCheck, type FlashColour } from "../lib/flashCheck";
 type Level = "idle" | "checking" | "ok" | "warn" | "fail";
 
 interface Check {
-  id: "network" | "exam" | "display" | "env" | "apps" | "camera" | "face" | "liveness" | "enroll" | "phone" | "mic" | "screen";
+  id: "network" | "exam" | "display" | "env" | "apps" | "camera" | "face" | "liveness" | "identity" | "enroll" | "phone" | "mic" | "screen";
   label: string;
   level: Level;
   detail: string;
@@ -33,7 +34,7 @@ interface Check {
   required: boolean;
 }
 
-const ORDER: Check["id"][] = ["network", "exam", "display", "env", "apps", "camera", "face", "liveness", "enroll", "phone", "mic", "screen"];
+const ORDER: Check["id"][] = ["network", "exam", "display", "env", "apps", "camera", "face", "liveness", "identity", "enroll", "phone", "mic", "screen"];
 
 
 /**
@@ -76,6 +77,7 @@ export default function ExamLobby({
   const [needEnroll, setNeedEnroll] = useState(false);
   const [flash, setFlash] = useState<FlashColour | null>(null);
   const flashResult = useRef<"ok" | "weak" | "none">("none");
+  const [cue, setCue] = useState<LivenessCue | null>(null);
   const livenessRun = useRef(0);
 
   const set = useCallback((id: Check["id"], patch: Partial<Check>) => setChecks((c) => ({ ...c, [id]: { ...c[id], ...patch } })), []);
@@ -168,6 +170,27 @@ export default function ExamLobby({
     [set, stopFace],
   );
 
+  /** The face in front of the camera against the enrolled one; the server keeps the result for the precheck. */
+  const checkIdentity = useCallback(async () => {
+    const v = video.current;
+    set("identity", { level: "checking", detail: t("lobby.identity.checking"), required: true });
+    if (!v || v.videoWidth === 0) return set("identity", { level: "fail", detail: t("lobby.identity.noImage"), required: true });
+    const c = document.createElement("canvas");
+    const k = Math.min(1, 960 / v.videoWidth);
+    c.width = Math.round(v.videoWidth * k);
+    c.height = Math.round(v.videoHeight * k);
+    c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
+    const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    if (!blob) return set("identity", { level: "fail", detail: t("lobby.identity.noImage"), required: true });
+    try {
+      const r = await verifyIdentity(pending.id, blob);
+      diag(`lobby: identity ${r.match ? "match" : r.problem ?? "?"} similarity=${r.similarity ?? "-"}`);
+      set("identity", r.skipped ? { level: "warn", detail: t("lobby.identity.skipped"), required: true } : { level: r.match ? "ok" : "fail", detail: r.message, required: true });
+    } catch (e) {
+      set("identity", { level: "fail", detail: errorText(e, t("lobby.identity.failed")), required: true });
+    }
+  }, [pending.id, set]);
+
   /**
    * Liveness: the screen flashes four colours that must tint the face (a recorded video or a virtual camera does not
    * follow the screen), then blink twice and turn the head (random order, 10 s per step). Required when the exam checks identity.
@@ -190,16 +213,26 @@ export default function ExamLobby({
     flashResult.current = flashOk ? "ok" : "weak";
     const challenge = new LivenessChallenge();
     let lastText = "";
+    let lastCue = "";
     show(t("lobby.liveness.step", { n: 1, text: livenessText(challenge.steps[0]) }));
     liveFeed.current = (r) => {
       const st = challenge.update(r, performance.now() / 1000);
       if (st.done) {
         liveFeed.current = null;
+        setCue(null);
         show(t("lobby.liveness.done"), "ok");
+        if (cfg?.ai_identity) void checkIdentity();
       } else if (st.failed) {
         liveFeed.current = null;
+        setCue(null);
         show(t("lobby.liveness.failed"), "fail");
       } else if (st.step) {
+        const n = challenge.steps.indexOf(st.step) + 1;
+        const key = `${st.step}|${n}|${st.blinks}|${st.turned}`;
+        if (key !== lastCue) {
+          lastCue = key;
+          setCue({ step: st.step, n, blinks: st.blinks, turned: st.turned });
+        }
         const text = t("lobby.liveness.step", { n: challenge.steps.indexOf(st.step) + 1, text: livenessText(st.step) });
         if (text !== lastText) {
           lastText = text;
@@ -207,7 +240,7 @@ export default function ExamLobby({
         }
       }
     };
-  }, [cfg?.ai_identity, set]);
+  }, [cfg?.ai_identity, set, checkIdentity]);
 
   const runCamera = useCallback(
     async (required: boolean, deviceId?: string) => {
@@ -220,6 +253,8 @@ export default function ExamLobby({
       set("face", { level: "idle", detail: t("lobby.face.waitCamera"), required });
       liveFeed.current = null;
       set("liveness", { level: "idle", detail: t("lobby.liveness.idle"), required: Boolean(cfg?.ai_identity) && required });
+      set("identity", { level: "idle", detail: t("lobby.identity.idle"), required: Boolean(cfg?.ai_identity) });
+      setCue(null);
       const blockVirtual = (cfg?.block_virtual_camera ?? true) && !bypass("camera");
       try {
         stopStream(getLobbyMedia().camera);
@@ -460,6 +495,7 @@ export default function ExamLobby({
     set("camera", { level: "idle", detail: reqCam ? t("lobby.cam.requiredPrompt") : t("lobby.cam.optionalPrompt"), required: reqCam });
     set("face", { level: "idle", detail: t("lobby.face.turnOnCamera"), required: reqCam });
     set("liveness", { level: "idle", detail: t("lobby.liveness.idle"), required: Boolean(d?.monitoring_config?.ai_identity) && reqCam });
+    set("identity", { level: "idle", detail: t("lobby.identity.idle"), required: Boolean(d?.monitoring_config?.ai_identity) });
     if (d?.monitoring_config?.ai_identity) {
       try {
         const st = (await getFaceStatus()).data;
@@ -709,7 +745,7 @@ export default function ExamLobby({
     ...(needEnroll ? [{ id: "enroll" as const, level: checks.enroll.level, required: true, icon: QrCode }] : []),
     { id: "system" as const, level: agg(["network", "exam", "display", "env", "apps"]), required: true, icon: ShieldAlert },
     ...(wantCamera ? [{ id: "camera" as const, level: agg(["camera", "face"]), required: needCamera, icon: Camera }] : []),
-    ...(wantCamera ? [{ id: "identity" as const, level: checks.liveness.level, required: wantIdentity && needCamera, icon: ScanFace }] : []),
+    ...(wantCamera ? [{ id: "identity" as const, level: wantIdentity ? agg(["liveness", "identity"]) : checks.liveness.level, required: wantIdentity && needCamera, icon: ScanFace }] : []),
     ...(wantMic ? [{ id: "mic" as const, level: checks.mic.level, required: needMic, icon: Mic }] : []),
     ...(wantScreen ? [{ id: "screen" as const, level: checks.screen.level, required: needScreen, icon: MonitorUp }] : []),
     ...(wantPhone ? [{ id: "phone" as const, level: checks.phone.level, required: needPhone, icon: Smartphone }] : []),
@@ -824,6 +860,7 @@ export default function ExamLobby({
             <div className={cx("relative mt-4 w-full max-w-[460px] overflow-hidden rounded-xl border border-line bg-black", !preview && "hidden", flash && "z-50")}>
               <video ref={video} autoPlay muted playsInline className="aspect-[4/3] w-full object-cover" />
               <canvas ref={overlay} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden />
+              {cue && current.id === "identity" && !flash && <LivenessHint cue={cue} />}
             </div>
 
             <ul className="mt-4 space-y-1.5">
@@ -918,6 +955,19 @@ export default function ExamLobby({
                       ) : undefined
                     }
                   />
+                  {wantIdentity && (
+                    <Row
+                      c={{ ...checks.identity, required: true }}
+                      icon={<ScanFace size={14} />}
+                      action={
+                        checks.identity.level === "fail" && checks.liveness.level === "ok" ? (
+                          <Button size="sm" onClick={() => void checkIdentity()}>
+                            {t("lobby.identity.retry")}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  )}
                   {wantIdentity && checks.enroll.level === "ok" && (
                     <Row
                       c={{ ...checks.enroll, required: true }}
@@ -1123,6 +1173,7 @@ function initial(): Record<Check["id"], Check> {
     camera: mk("camera", false),
     face: mk("face", false),
     liveness: mk("liveness", false),
+    identity: mk("identity", false),
     enroll: mk("enroll", false),
     phone: mk("phone", false),
     mic: mk("mic", false),

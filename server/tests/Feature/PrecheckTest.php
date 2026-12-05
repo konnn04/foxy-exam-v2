@@ -8,7 +8,10 @@ use App\Models\ExamAttempt;
 use App\Models\ExamPrecheck;
 use App\Models\User;
 use App\Models\Violation;
+use App\Support\IdentityCheck;
 use App\Support\Precheck;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -134,6 +137,7 @@ class PrecheckTest extends TestCase
 
     public function test_identity_exams_need_a_passed_liveness_check(): void
     {
+        config(['services.ai_face.url' => null]); // no face service: only the lobby checks count
         $this->exam->update(['monitoring_config' => ['ai_face_check' => true, 'ai_identity' => true]]);
         $media = ['camera' => 'ok', 'face' => 'ok', 'enroll' => 'ok'];
 
@@ -158,5 +162,37 @@ class PrecheckTest extends TestCase
         foreach (['Integrated Camera', 'HD Webcam C270', 'FaceTime HD Camera', 'USB2.0 HD UVC WebCam', 'Camouflage HD'] as $n) {
             $this->assertFalse(Precheck::isVirtualCamera($n), $n);
         }
+    }
+
+    public function test_an_exam_that_checks_identity_needs_the_face_to_match_the_enrolled_one(): void
+    {
+        Storage::fake('local');
+        config(['services.ai_face.url' => 'http://face.test']);
+        $this->student->forceFill(['face_enrolled_at' => now()])->save();
+        Storage::disk('local')->put("faces/{$this->student->id}.jpg", 'jpeg');
+        Storage::disk('local')->put("faces/{$this->student->id}/set.json", json_encode(['embeddings' => [[1, 0, 0], [0.8, 0.6, 0]]]));
+        $this->exam->update(['monitoring_config' => ['ai_face_check' => true, 'ai_identity' => true, 'allowed_os' => ['windows']]]);
+        $checks = ['camera' => 'ok', 'face' => 'ok', 'liveness' => 'ok', 'enroll' => 'ok'];
+        $live = [[0, 0, 1], 1];
+        Http::fake(['face.test/v1/embed' => function () use (&$live) {
+            return Http::response(['count' => $live[1], 'score' => 0.9, 'embedding' => $live[0]]);
+        }]);
+        $embed = function (array $e, int $count = 1) use (&$live) {
+            $live = [$e, $count];
+        };
+
+        $this->precheck([], $checks)->assertStatus(422);
+
+        $embed([0, 0, 1]);
+        $this->assertSame('mismatch', IdentityCheck::verify($this->exam, $this->student, 'frame')['problem']);
+        $this->precheck([], $checks)->assertStatus(422);
+
+        $embed([0, 1, 0], 2);
+        $this->assertSame('many_faces', IdentityCheck::verify($this->exam, $this->student, 'frame')['problem']);
+
+        $embed([0.7, 0.7, 0]);
+        $r = IdentityCheck::verify($this->exam, $this->student, 'frame');
+        $this->assertTrue($r['match'], 'the closest enrolled angle counts');
+        $this->precheck([], $checks)->assertOk();
     }
 }

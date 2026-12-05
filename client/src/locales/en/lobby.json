@@ -189,7 +189,7 @@
   "lobby.stepDesc.enroll": "This exam checks your identity by face, but no face is on file for you yet. Scan the QR code with your phone and follow the steps (about a minute); this page moves on by itself when it is done.",
   "lobby.stepDesc.system": "Checks the connection, the exam schedule, the displays, this computer and banned apps. Fix the red items before you continue.",
   "lobby.stepDesc.camera": "Choose the camera for the exam. Sit straight, in good light, and look at the camera until your face is clearly seen.",
-  "lobby.stepDesc.identity": "Keep your face in front of the screen: it will flash a few colours, then blink and turn your head as asked to show you are really in front of the camera.",
+  "lobby.stepDesc.identity": "Keep your face in front of the screen: it will flash a few colours, then blink and turn your head as the picture shows. Finally your face is compared with the face you enrolled.",
   "lobby.stepDesc.mic": "Say a few words and watch the sound level move.",
   "lobby.stepDesc.screen": "Share your whole screen so the proctors can follow your work during the exam.",
   "lobby.stepDesc.phone": "Scan the QR code with your phone and stand it sideways at a corner of the desk so it shows you on one side and the laptop screen on the other. The placement result shows here and on the phone.",
@@ -200,5 +200,15 @@
   "lobby.liveness.flash": "Keep your face in front of the screen, it is about to flash colours…",
   "lobby.liveness.flashHint": "Checking for a real camera, keep your face in front of the screen",
   "lobby.mic.recorded": "Sound from the microphone is recorded with the video during the exam so proctors can listen back.",
-  "lobby.mic.notRecorded": "The microphone is only used to notice speech on this computer; no sound is recorded."
+  "lobby.mic.notRecorded": "The microphone is only used to notice speech on this computer; no sound is recorded.",
+  "lobby.check.identity": "Match with the enrolled face",
+  "lobby.identity.idle": "Checked by itself after the presence check",
+  "lobby.identity.checking": "Comparing your face with the enrolled face…",
+  "lobby.identity.noImage": "No picture from the camera yet",
+  "lobby.identity.skipped": "Face matching is not set up on the server, this step is skipped",
+  "lobby.identity.failed": "The face could not be compared, try again",
+  "lobby.identity.retry": "Compare again",
+  "lobby.liveness.stepShort": "Step {n} of 2",
+  "lobby.liveness.turnBack": "Now look straight at the screen again",
+  "lobby.liveness.blinkCount": "Blinked {n} of {total} times"
 }
