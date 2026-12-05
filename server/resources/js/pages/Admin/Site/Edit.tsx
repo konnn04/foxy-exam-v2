@@ -94,6 +94,7 @@ const SECTIONS: Section[] = [
       { key: 'media.phone', label: 'Camera phụ trên điện thoại', kind: 'image' },
       { key: 'media.report', label: 'Biên bản vi phạm', kind: 'image' },
       ...[1, 2, 3, 4, 5, 6].map((n): FieldDef => ({ key: `media.feature.${n}`, label: `Trang Tính năng: ảnh cho tính năng ${n}`, kind: 'image', hint: n === 1 ? 'Để trống để dùng ảnh mặc định của mục tương ứng.' : undefined })),
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): FieldDef => ({ key: `media.advantage.${n}`, label: `Trang chủ, mục Ưu điểm: ảnh cho ô ${n}`, kind: 'image', hint: n === 1 ? 'Ô 1–2 là ô lớn (16:9), ô 3–8 là ô nhỏ (16:10). Để trống thì hiện khung biểu tượng.' : undefined })),
       { key: 'media.video_url', label: 'Video giới thiệu (đường dẫn nhúng)', kind: 'url', hint: 'Ví dụ: https://www.youtube.com/embed/… hoặc Google Drive …/preview. Để trống để ẩn mục video.' },
     ],
   },

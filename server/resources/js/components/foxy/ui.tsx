@@ -656,9 +656,11 @@ export function Modal({
   children: React.ReactNode;
 }) {
   const box = React.useRef<HTMLDivElement>(null);
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
   React.useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -667,7 +669,7 @@ export function Modal({
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div onClick={onClose} className="fixed inset-0 z-[100] flex items-end justify-center bg-black/60 backdrop-blur-[4px] sm:items-center sm:p-6">

@@ -177,3 +177,10 @@ export interface ViolationItem {
   details?: any;
   timestamp: string;
 }
+
+export interface InvoiceOrg {
+  id: number;
+  name: string;
+  code: string;
+  plan_id: number | null;
+}

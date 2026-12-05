@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { Check, CreditCard, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { PlanItem } from '@/types/admin';
-import { Field, FxButton, FxInput, IconButton, Meter, Modal, PageHeader, Panel, PanelTitle, Pill, Segmented, ToggleList } from '@/components/foxy/ui';
+import { Field, FxButton, FxInput, FxSelect, IconButton, Meter, Modal, PageHeader, Panel, PanelTitle, Pill, Segmented, ToggleList } from '@/components/foxy/ui';
 import { useDialog } from '@/components/foxy/dialogs';
 import { BillingTab } from './billing-tab';
-import type { InvoiceItem, OrgCredits } from '@/types/admin';
+import type { InvoiceItem, InvoiceOrg, OrgCredits } from '@/types/admin';
+import { Combobox } from '@/components/foxy/combobox';
 import { CreditLedger, CreditUsage } from '@/components/foxy/credit-ledger';
 import { formatDate } from '@/lib/datetime';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,7 @@ interface SaasPlansTabProps {
   myOrgQuota?: Quota;
   currentOrgPlan?: string;
   invoices?: InvoiceItem[];
+  invoiceOrgs?: InvoiceOrg[];
   isSuperAdmin?: boolean;
   credits?: OrgCredits;
 }
@@ -55,7 +57,8 @@ export function SaasPlansTab(props: SaasPlansTabProps) {
 
 /* ------------------------------------------------------------ platform: manage plans + invoices */
 
-function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps) {
+function PlatformPlans({ plans, invoices = [], invoiceOrgs = [], isSuperAdmin }: SaasPlansTabProps) {
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const dialog = useDialog();
   const [view, setView] = useState<'plans' | 'invoices'>('plans');
   const [editing, setEditing] = useState<PlanItem | 'new' | null>(null);
@@ -124,9 +127,13 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
                 { value: 'invoices', label: `Hóa đơn (${invoices.length})` },
               ]}
             />
-            {view === 'plans' && (
+            {view === 'plans' ? (
               <FxButton variant="primary" icon={Plus} onClick={() => open('new')}>
                 Thêm gói
+              </FxButton>
+            ) : (
+              <FxButton variant="primary" icon={Plus} onClick={() => setInvoiceOpen(true)}>
+                Tạo hóa đơn
               </FxButton>
             )}
           </>
@@ -218,7 +225,126 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
           ]}
         />
       </Modal>
+      <InvoiceModal open={invoiceOpen} onClose={() => setInvoiceOpen(false)} plans={plans} orgs={invoiceOrgs} />
     </div>
+  );
+}
+
+const PAY_METHODS = [
+  { value: 'BANK_TRANSFER', label: 'Chuyển khoản' },
+  { value: 'VNPAY', label: 'VNPAY' },
+  { value: 'MOMO', label: 'MoMo' },
+  { value: 'CREDIT_CARD', label: 'Thẻ tín dụng' },
+];
+
+function InvoiceModal({ open, onClose, plans, orgs }: { open: boolean; onClose: () => void; plans: PlanItem[]; orgs: InvoiceOrg[] }) {
+  const dialog = useDialog();
+  const blank = { organization_id: null as number | null, plan_id: null as number | null, months: 1, amount: 0, status: 'PENDING', payment_method: 'BANK_TRANSFER', transaction_id: '', notes: '' };
+  const [f, setF] = useState(blank);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const priceOf = (planId: number | null) => Number(plans.find((p) => p.id === planId)?.price ?? 0);
+
+  React.useEffect(() => {
+    if (open) {
+      setF(blank);
+      setErrors({});
+    }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pickOrg = (id: number) => {
+    const planId = orgs.find((o) => o.id === id)?.plan_id ?? f.plan_id;
+    setF({ ...f, organization_id: id, plan_id: planId, amount: priceOf(planId) * f.months });
+  };
+
+  const save = () => {
+    setBusy(true);
+    const { months: _m, ...body } = f;
+    void _m;
+    router.post('/admin/invoices', body, {
+      preserveScroll: true,
+      onError: setErrors,
+      onSuccess: () => {
+        onClose();
+        dialog.toast.success('Đã tạo hóa đơn');
+      },
+      onFinish: () => setBusy(false),
+    });
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      width={600}
+      title="Tạo hóa đơn"
+      desc="Ghi nhận khoản thu của một tổ chức. Hóa đơn chờ thanh toán có thể xác nhận đã thu sau."
+      footer={
+        <>
+          <FxButton onClick={onClose}>Hủy</FxButton>
+          <FxButton variant="primary" disabled={busy || !f.organization_id || !f.plan_id} onClick={save}>
+            Tạo hóa đơn
+          </FxButton>
+        </>
+      }
+    >
+      <Field label="Tổ chức" error={errors.organization_id}>
+        <Combobox
+          items={orgs.map((o) => ({ value: o.id, label: o.name, hint: o.code }))}
+          value={f.organization_id}
+          onChange={(it) => pickOrg(Number(it.value))}
+          placeholder="Tìm tổ chức…"
+          invalid={!!errors.organization_id}
+        />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Field label="Gói cước" error={errors.plan_id}>
+          <FxSelect value={f.plan_id ?? ''} onChange={(e) => { const id = Number(e.target.value) || null; setF({ ...f, plan_id: id, amount: priceOf(id) * f.months }); }}>
+            <option value="">Chọn gói…</option>
+            {plans.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.display_name} ({money(p.price)} / tháng)
+              </option>
+            ))}
+          </FxSelect>
+        </Field>
+        <Field label="Số tháng">
+          <FxInput type="number" min={1} max={36} value={f.months} onChange={(e) => { const m = Math.max(1, Math.floor(Number(e.target.value) || 1)); setF({ ...f, months: m, amount: priceOf(f.plan_id) * m }); }} />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Số tiền" error={errors.amount} hint="Tự tính theo giá gói × số tháng, có thể sửa.">
+          <FxInput type="number" min={0} suffix="đ" value={f.amount} onChange={(e) => setF({ ...f, amount: Math.max(0, Number(e.target.value) || 0) })} />
+        </Field>
+        <Field label="Phương thức" error={errors.payment_method}>
+          <FxSelect value={f.payment_method} onChange={(e) => setF({ ...f, payment_method: e.target.value })}>
+            {PAY_METHODS.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </FxSelect>
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Trạng thái" error={errors.status}>
+          <Segmented
+            value={f.status}
+            onChange={(v) => setF({ ...f, status: v })}
+            options={[
+              { value: 'PENDING', label: 'Chờ thanh toán' },
+              { value: 'PAID', label: 'Đã thu' },
+            ]}
+          />
+        </Field>
+        <Field label="Mã giao dịch" optional error={errors.transaction_id}>
+          <FxInput mono value={f.transaction_id} onChange={(e) => setF({ ...f, transaction_id: e.target.value })} />
+        </Field>
+      </div>
+      <Field label="Ghi chú" optional error={errors.notes}>
+        <FxInput value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder={f.months > 1 ? `Thanh toán ${f.months} tháng` : undefined} />
+      </Field>
+    </Modal>
   );
 }
 

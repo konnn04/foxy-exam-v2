@@ -76,7 +76,7 @@ class DashboardController extends Controller
             'saas-plans' => fn () => [
                 'plans' => Plan::all(),
                 'myOrgQuota' => $this->orgQuota($org),
-                ...($this->tenant->capabilities()['billing'] ? ['invoices' => $this->invoices()] : []),
+                ...($this->tenant->capabilities()['billing'] ? ['invoices' => $this->invoices(), 'invoiceOrgs' => $this->invoiceOrgs()] : []),
                 ...($this->tenant->capabilities()['quota'] ? ['credits' => $this->orgCredits($org)] : []),
             ],
             'settings' => fn () => ['organization' => [
@@ -320,6 +320,14 @@ class DashboardController extends Controller
     }
 
     /** Platform billing ledger: latest 200 invoices. */
+    /** Organizations an invoice can be issued to, with the plan each one is on now. */
+    private function invoiceOrgs(): array
+    {
+        return Organization::with('activeSubscription:id,organization_id,plan_id')->orderBy('name')->get(['id', 'name', 'code'])
+            ->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'code' => $o->code, 'plan_id' => $o->activeSubscription?->plan_id])
+            ->all();
+    }
+
     private function invoices()
     {
         return Invoice::with(['organization:id,name,code', 'plan:id,name,display_name'])

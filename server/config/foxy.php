@@ -12,5 +12,7 @@ return [
     'client' => [
         // oldest FoxyClient (X-Foxy-Client header) the student API accepts; null = no check
         'min_version' => env('FOXY_MIN_CLIENT_VERSION') ?: null,
+        // precheck and start need the newest published release (GitHub); off for local development builds
+        'require_latest' => (bool) env('FOXY_REQUIRE_LATEST_CLIENT', env('APP_ENV') === 'production'),
     ],
 ];

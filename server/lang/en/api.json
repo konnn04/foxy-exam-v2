@@ -112,5 +112,6 @@
   "telemetry.op_logged": "Operation log recorded.",
   "telemetry.violation_logged": "Violation recorded.",
   "client.outdated": "This FoxyExam Client version is out of date. Please update to :min or later to continue.",
+  "client.outdated_exam": "Update FoxyExam Client to the latest version (:latest) before entering the exam.",
   "identity.locked": "Your face has not been verified again, so the answer was not saved. Press \"Verify again\"."
 }

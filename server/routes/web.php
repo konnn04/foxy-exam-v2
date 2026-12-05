@@ -821,6 +821,25 @@ Route::middleware(['auth'])->group(function () {
     // ==========================================
     // 4.7 BILLING & INVOICE MANAGEMENT
     // ==========================================
+    Route::post('/admin/invoices', function (Request $request) {
+        abort_unless(app(TenantContext::class)->capabilities()['billing'], 403);
+        $data = $request->validate([
+            'organization_id' => ['required', 'integer', 'exists:organizations,id'],
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'amount' => ['required', 'numeric', 'min:0', 'max:9999999999'],
+            'status' => ['required', 'in:PENDING,PAID'],
+            'payment_method' => ['required', 'in:VNPAY,MOMO,BANK_TRANSFER,CREDIT_CARD'],
+            'transaction_id' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+        do {
+            $code = 'INV-' . now()->format('Ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(5));
+        } while (Invoice::where('invoice_code', $code)->exists());
+        Invoice::create($data + ['invoice_code' => $code, 'paid_at' => $data['status'] === 'PAID' ? now() : null]);
+
+        return redirect('/admin/saas-plans')->with('success', "Đã tạo hóa đơn {$code}.");
+    });
+
     Route::post('/admin/invoices/{id}/confirm', function ($id) {
         // Platform-only (EnforceContextScope: 'invoices' => billing); a school can never settle its own invoice
         abort_unless(app(TenantContext::class)->capabilities()['billing'], 403);

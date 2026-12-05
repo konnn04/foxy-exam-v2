@@ -82,6 +82,9 @@ class SiteSettings
         for ($i = 1; $i <= 6; $i++) {
             $s["media.feature.$i"] = self::URL;
         }
+        for ($i = 1; $i <= 8; $i++) {
+            $s["media.advantage.$i"] = self::URL;
+        }
         for ($i = 1; $i <= 4; $i++) {
             $s["metrics.$i.value"] = self::TEXT;
             $s["metrics.$i.label.vi"] = self::TEXT;
