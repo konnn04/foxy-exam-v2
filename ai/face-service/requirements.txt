@@ -1,4 +1,4 @@
-fastapi>=0.115
+fastapi==0.165.0
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9
 numpy>=1.26,<3
@@ -6,3 +6,5 @@ pillow>=10
 onnxruntime>=1.18
 insightface>=0.7.3
 opencv-python-headless>=4.9
+# fastapi 0.165.1 with opentelemetry-api 1.46 crashes every request (telemetry get_logger signature)
+opentelemetry-api==1.45.2

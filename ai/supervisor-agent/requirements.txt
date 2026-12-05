@@ -1,7 +1,9 @@
-fastapi>=0.115
+fastapi==0.165.0
 uvicorn[standard]>=0.30
 httpx>=0.27
 numpy>=1.26,<3
 pillow>=10
 livekit>=1.0
 livekit-api>=1.0
+# fastapi 0.165.1 with opentelemetry-api 1.46 crashes every request (telemetry get_logger signature)
+opentelemetry-api==1.45.2
