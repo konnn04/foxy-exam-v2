@@ -76,7 +76,7 @@ final class Precheck
         if (!$dev && !empty($env['capture_devices'])) {
             $reasons[] = $t('precheck.capture', ['names' => Str::limit(implode(', ', (array) $env['capture_devices']), 120)]);
         }
-        if (!$dev && (int) ($env['displays'] ?? 1) > 1) {
+        if (!$dev && ($cfg['allow_multi_monitor'] ?? true) === false && (int) ($env['displays'] ?? 1) > 1) {
             $reasons[] = $t('precheck.displays', ['n' => (int) $env['displays']]);
         }
 
