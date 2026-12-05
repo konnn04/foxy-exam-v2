@@ -206,6 +206,44 @@ class CreditService
         });
     }
 
+    /**
+     * A plan's allowances were edited: every organization in a cycle of that plan gets the new allowance now, and its
+     * balance moves by the same difference (never below zero), instead of waiting for the next renewal.
+     * Returns how many organizations changed.
+     */
+    public function applyPlan(Plan $plan, ?int $actorId = null): int
+    {
+        $changed = 0;
+        foreach (OrganizationCredit::pluck('organization_id') as $orgId) {
+            $org = Organization::find($orgId);
+            if (!$org || $this->cycle($org)['plan']->id !== $plan->id) {
+                continue;
+            }
+            $this->locked($org, function (OrganizationCredit $row) use ($plan, $actorId, &$changed) {
+                $allow = ['exam' => $plan->examAllowance(), 'ai' => $plan->aiAllowance()];
+                $touched = false;
+                foreach (self::KINDS as $kind) {
+                    $old = (int) $row->{$kind . '_allowance'};
+                    if ($old === $allow[$kind]) {
+                        continue;
+                    }
+                    $touched = true;
+                    $row->{$kind . '_allowance'} = $allow[$kind];
+                    $delta = max(-(int) $row->{$kind . '_credits'}, $allow[$kind] - $old);
+                    $delta !== 0
+                        ? $this->write($row, $kind, $delta, 'plan_change', 'plan:' . $plan->name, "Hạn mức {$old} → {$allow[$kind]}", $actorId)
+                        : $row->save();
+                }
+                if ($touched) {
+                    $changed++;
+                    $this->alertLocked($row);
+                }
+            });
+        }
+
+        return $changed;
+    }
+
     public function setAllowSystemAi(Organization $org, bool $allow): void
     {
         $this->locked($org, function (OrganizationCredit $row) use ($allow) {

@@ -12,6 +12,7 @@ export const REASON: Record<string, { label: string; tone: Tone }> = {
   usage: { label: 'Sử dụng', tone: 'neutral' },
   refund: { label: 'Hoàn lại', tone: 'warning' },
   adjust: { label: 'Điều chỉnh', tone: 'violet' },
+  plan_change: { label: 'Gói thay đổi', tone: 'warning' },
 };
 
 const refLabel = (ref: string | null) => {
