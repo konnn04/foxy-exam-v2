@@ -123,7 +123,7 @@ class ObjectEngine:
     ):
         self._loader, self._pick_device, self._families = loader, device, families
         self.default = default or os.environ.get("OBJECT_MODEL", "").strip() or DEFAULT_MODEL
-        self.max_loaded = max(1, min(3, max_loaded or int(os.environ.get("OBJECT_MAX_LOADED", "2") or 2)))
+        self.max_loaded = max(1, min(3, max_loaded or int(os.environ.get("OBJECT_MAX_LOADED", "1") or 1)))
         self.device = "cpu"
         self._device_known = False
         self._loaded: OrderedDict[str, Detector] = OrderedDict()

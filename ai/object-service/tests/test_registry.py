@@ -51,7 +51,7 @@ def test_labels_of_every_model_map_onto_the_coco_names():
 def test_yolo_is_listed_only_when_ultralytics_is_installed():
     tv = available({"torchvision"})
     assert DEFAULT_MODEL in tv and "fasterrcnn_resnet50_fpn_v2" in tv and not any(n.startswith("yolo") for n in tv)
-    assert "yolov8n" in available({"torchvision", "yolo"})
+    assert "yolo11n" in available({"torchvision", "yolo"})
     assert all(MODELS[n].licence == "AGPL-3.0" for n in MODELS if n.startswith("yolo"))
 
 
@@ -71,7 +71,7 @@ def test_unknown_or_uninstalled_models_are_refused():
     with pytest.raises(ModelError):
         e.get("resnet9000")
     with pytest.raises(ModelError):
-        e.get("yolov8n")
+        e.get("yolo11n")
     assert loads == []
 
 
@@ -81,7 +81,7 @@ def test_the_model_parameter_picks_the_model_per_request():
     assert post(c).json()["prohibited"] == ["cell phone"]
     r = post(c, model="fasterrcnn_mobilenet_v3_large_fpn").json()
     assert r["prohibited"] == ["cell phone", "laptop"] and r["model"] == "fasterrcnn_mobilenet_v3_large_fpn"
-    assert post(c, model="yolov8n").status_code == 422
+    assert post(c, model="yolo11n").status_code == 422
     assert post(c, model="nope").status_code == 422
 
 
@@ -104,7 +104,7 @@ def test_switching_the_default_model_needs_the_token(monkeypatch):
     r = c.post("/v1/model", json={"model": "fasterrcnn_mobilenet_v3_large_fpn"}, headers={"X-AI-Token": "secret"})
     assert r.status_code == 200 and r.json()["models"]["default"] == "fasterrcnn_mobilenet_v3_large_fpn"
     assert loads == ["fasterrcnn_mobilenet_v3_large_fpn"], "preloaded"
-    assert c.post("/v1/model", json={"model": "yolov8n"}, headers={"X-AI-Token": "secret"}).status_code == 422
+    assert c.post("/v1/model", json={"model": "yolo11n"}, headers={"X-AI-Token": "secret"}).status_code == 422
     assert e.default == "fasterrcnn_mobilenet_v3_large_fpn"
     r = c.post("/v1/detect", files={"frame": ("f.png", png(), "image/png")}, headers={"X-AI-Token": "secret"}).json()
     assert r["prohibited"] == ["cell phone", "laptop"]

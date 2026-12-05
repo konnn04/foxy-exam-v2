@@ -17,12 +17,8 @@ final class AiTuning
         'fasterrcnn_mobilenet_v3_large_fpn' => ['label' => 'Faster R-CNN MobileNetV3 FPN', 'family' => 'torchvision', 'licence' => 'BSD-3-Clause', 'note' => 'Nhanh, bắt vật nhỏ tốt hơn'],
         'retinanet_resnet50_fpn_v2' => ['label' => 'RetinaNet ResNet50 FPN v2', 'family' => 'torchvision', 'licence' => 'BSD-3-Clause', 'note' => 'Chính xác, chậm trên CPU'],
         'fasterrcnn_resnet50_fpn_v2' => ['label' => 'Faster R-CNN ResNet50 FPN v2', 'family' => 'torchvision', 'licence' => 'BSD-3-Clause', 'note' => 'Chính xác nhất, cần GPU'],
-        'yolov8n' => ['label' => 'YOLOv8n', 'family' => 'yolo', 'licence' => 'AGPL-3.0', 'note' => 'Rất nhanh'],
-        'yolov8s' => ['label' => 'YOLOv8s', 'family' => 'yolo', 'licence' => 'AGPL-3.0', 'note' => 'Nhanh'],
-        'yolov8m' => ['label' => 'YOLOv8m', 'family' => 'yolo', 'licence' => 'AGPL-3.0', 'note' => 'Chính xác'],
         'yolo11n' => ['label' => 'YOLO11n', 'family' => 'yolo', 'licence' => 'AGPL-3.0', 'note' => 'Rất nhanh'],
         'yolo11s' => ['label' => 'YOLO11s', 'family' => 'yolo', 'licence' => 'AGPL-3.0', 'note' => 'Nhanh'],
-        'yolo11m' => ['label' => 'YOLO11m', 'family' => 'yolo', 'licence' => 'AGPL-3.0', 'note' => 'Chính xác'],
     ];
 
     public const CAMERA_RESOLUTIONS = ['640x360', '960x540', '1280x720'];

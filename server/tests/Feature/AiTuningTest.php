@@ -63,7 +63,7 @@ class AiTuningTest extends TestCase
             ->where('agent.face_fps', 0.5)->where('agent.object_fps', 1)
             ->where('media.camera_resolution', '1280x720')->where('defaults.media.screen_fps', 5)
             ->where('objectService.device', 'cuda')
-            ->where('objectService.available', fn ($a) => !in_array('yolov8n', collect($a)->all(), true)));
+            ->where('objectService.available', fn ($a) => !in_array('yolo11n', collect($a)->all(), true)));
     }
 
     public function test_saving_is_audited_and_served_to_the_agent_and_the_client(): void
@@ -129,7 +129,7 @@ class AiTuningTest extends TestCase
             $this->actingAs($this->root)->post('/admin/platform/ai-tuning', $this->payload($agent, $media))->assertSessionHasErrors($field);
         }
         // a model the object service does not have installed (YOLO without ultralytics)
-        $this->actingAs($this->root)->post('/admin/platform/ai-tuning', $this->payload(['object_model' => 'yolov8n']))->assertSessionHasErrors('agent.object_model');
+        $this->actingAs($this->root)->post('/admin/platform/ai-tuning', $this->payload(['object_model' => 'yolo11n']))->assertSessionHasErrors('agent.object_model');
         $this->assertNull(\App\Support\SystemSetting::get(AiTuning::KEY));
         $this->assertDatabaseMissing('audit_logs', ['action' => 'platform.ai_tuning']);
     }

@@ -231,7 +231,7 @@ export default function PlatformAiTuning({ user, teams, agent: savedAgent, media
 
           <FormSection
             title="Mô hình phát hiện vật thể"
-            desc="Mô hình lớn chính xác hơn nhưng chậm hơn nhiều trên CPU. Dịch vụ vật thể nạp mô hình khi cần và giữ tối đa 2 mô hình trong bộ nhớ."
+            desc="Mô hình lớn chính xác hơn nhưng chậm hơn nhiều trên CPU. Dịch vụ vật thể nạp mô hình khi cần và chỉ giữ mô hình đang chọn trong bộ nhớ (đổi mô hình thì mô hình cũ được giải phóng)."
           >
             <div className="flex flex-wrap items-center gap-2 text-[13px]">
               <Cpu className="size-4 text-muted-foreground" />
