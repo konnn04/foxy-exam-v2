@@ -13,11 +13,13 @@ export const REASON: Record<string, { label: string; tone: Tone }> = {
   refund: { label: 'Hoàn lại', tone: 'warning' },
   adjust: { label: 'Điều chỉnh', tone: 'violet' },
   plan_change: { label: 'Gói thay đổi', tone: 'warning' },
+  overage: { label: 'Vượt gói', tone: 'danger' },
 };
 
 const refLabel = (ref: string | null) => {
   if (!ref) return null;
   if (ref.startsWith('exam:')) return `Kỳ thi #${ref.slice(5)}`;
+  if (ref.startsWith('attempt:')) return `Lượt thi #${ref.slice(8)}`;
   if (ref.startsWith('ai:set:')) return `AI cho bộ đề #${ref.slice(7)}`;
   if (ref === 'ai:new-set') return 'AI tạo bộ đề từ file';
   if (ref.startsWith('plan:')) return `Gói ${ref.slice(5)}`;

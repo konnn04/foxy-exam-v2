@@ -29,23 +29,31 @@ class CreditService
     }
 
     /**
-     * Credit cycle: one month from the start of the active subscription (or from the creation of the organization
-     * when it has none and falls back to FREE). A new subscription starts a new cycle at once.
+     * Credit cycle: the plan's period (1 month, a 6-month semester, a year) counted from the start of the active
+     * subscription (or from the creation of the organization when it has none and falls back to FREE). A one-off plan
+     * (period 0: a class pack, the pilot) grants its allowance once for the whole subscription. A new subscription
+     * starts a new cycle at once.
      *
-     * @return array{key:string,renews_at:Carbon,plan:Plan}
+     * @return array{key:string,renews_at:?Carbon,plan:Plan}
      */
     public function cycle(Organization $org): array
     {
         $sub = $org->activeSubscription()->with('plan')->first();
         $plan = $sub?->plan ?? $this->quota->getActivePlan($org);
         $anchor = Carbon::parse($sub?->starts_at ?? $org->created_at ?? now());
-        $months = max(0, (int) floor($anchor->diffInMonths(now())));
-        $renews = $anchor->copy()->addMonthsNoOverflow($months + 1);
-        if ($sub?->ends_at && $sub->ends_at->lt($renews)) {
-            $renews = $sub->ends_at->copy();
+        $period = $plan->periodMonths();
+        if ($period === 0) {
+            $n = 0;
+            $renews = null;
+        } else {
+            $n = intdiv(max(0, (int) floor($anchor->diffInMonths(now()))), $period);
+            $renews = $anchor->copy()->addMonthsNoOverflow(($n + 1) * $period);
+            if ($sub?->ends_at && $sub->ends_at->lt($renews)) {
+                $renews = $sub->ends_at->copy();
+            }
         }
 
-        return ['key' => ($sub ? 's' . $sub->id : 'free') . ':' . $months, 'renews_at' => $renews, 'plan' => $plan];
+        return ['key' => ($sub ? 's' . $sub->id : 'free') . ':' . ($period === 1 ? '' : "p{$period}:") . $n, 'renews_at' => $renews, 'plan' => $plan];
     }
 
     /** The balance row, created with the plan's allowance the first time an organization is seen. */
@@ -109,6 +117,7 @@ class CreditService
         $notices = $row->notices ?? [];
         unset($notices['level.exam'], $notices['level.ai']);
         $row->notices = $notices;
+        $row->exam_overage = 0;
         $this->grantCycle($row, $c, 'renewal');
     }
 
@@ -170,6 +179,37 @@ class CreditService
 
             return $txn;
         });
+    }
+
+    /**
+     * One candidate starts one attempt: one exam credit. With the balance at 0 a plan that has an overage price lets
+     * the attempt go on and counts it as overage (billed at the end of the cycle); any other plan refuses it.
+     *
+     * @return array{overage:bool}
+     */
+    public function takeAttempt(Organization $org, string $ref, ?string $note = null): array
+    {
+        return $this->locked($org, function (OrganizationCredit $row) use ($org, $ref, $note) {
+            if ((int) $row->exam_credits >= 1) {
+                $this->write($row, 'exam', -1, 'usage', $ref, $note, Auth::id());
+                $this->alertLocked($row);
+
+                return ['overage' => false];
+            }
+            if (!$this->cycle($org)['plan']->allowsOverage()) {
+                throw new InsufficientCredits('exam', 0, 1);
+            }
+            $row->exam_overage = (int) $row->exam_overage + 1;
+            $this->write($row, 'exam', 0, 'overage', $ref, $note, Auth::id());
+
+            return ['overage' => true];
+        });
+    }
+
+    /** Can a new attempt start now (a credit left, or the plan bills overage)? */
+    public function canStartAttempt(Organization $org): bool
+    {
+        return $this->balance($org, 'exam') > 0 || $this->cycle($org)['plan']->allowsOverage();
     }
 
     /** Gives back a usage line once (a second call is a no-op). */
@@ -291,7 +331,7 @@ class CreditService
                     'credits',
                     $level === 'empty' ? "Đã hết {$label}" : "Sắp hết {$label}",
                     $level === 'empty'
-                        ? ($kind === 'exam' ? 'Không thể tạo kỳ thi mới cho tới khi được nạp thêm hoặc gia hạn gói.' : 'Không thể tạo câu hỏi bằng AI hệ thống cho tới khi được nạp thêm hoặc gia hạn gói.')
+                        ? ($kind === 'exam' ? 'Thí sinh không thể bắt đầu lượt thi mới cho tới khi được nạp thêm hoặc gia hạn gói (gói có giá vượt gói vẫn cho thi và tính phí vượt).' : 'Không thể tạo câu hỏi bằng AI hệ thống cho tới khi được nạp thêm hoặc gia hạn gói.')
                         : "Còn {$balance} {$label}, dưới 20% hạn mức của chu kỳ.",
                     '/admin/saas-plans',
                 );

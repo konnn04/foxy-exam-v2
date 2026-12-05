@@ -220,17 +220,20 @@ class ExamController extends Controller
             ], 409);
         }
 
-        $attempt = ExamAttempt::create([
-            'exam_id' => $exam->id,
-            'user_id' => $user->id,
-            // Số lớn nhất + 1 (không dùng count + 1): admin có thể đã xoá 1 lượt ở giữa,
-            // còn (exam_id, user_id, attempt_number) là unique.
-            'attempt_number' => (int) ExamAttempt::where('exam_id', $exam->id)->where('user_id', $user->id)->max('attempt_number') + 1,
-            'status' => 'IN_PROGRESS',
-            'started_at' => now(),
-            'session_token' => Str::random(40),
-            'device_info' => array_merge((array) $request->input('device_info', []), ['ip' => $request->ip()]),
-        ]);
+        // one attempt = one exam credit of the exam's organization (the plan's overage price takes over at 0)
+        try {
+            $attempt = \Illuminate\Support\Facades\DB::transaction(function () use ($exam, $user, $request) {
+                $attempt = $this->newAttempt($exam, $user, $request);
+                $org = \App\Models\Organization::find($exam->organization_id);
+                if ($org) {
+                    app(\App\Services\CreditService::class)->takeAttempt($org, "attempt:{$attempt->id}", $exam->title);
+                }
+
+                return $attempt;
+            });
+        } catch (\App\Exceptions\InsufficientCredits) {
+            return response()->json(['success' => false, 'error_code' => 'NO_ATTEMPTS_LEFT', 'message' => __('api.exam.no_attempts_left')], 402);
+        }
         $sessionKey = \App\Support\Precheck::enter($attempt, $precheck, $request, false);
         app(\App\Services\Realtime::class)->lifecycle($attempt, 'active');
         AiService::wakeAgent($attempt, $exam);
@@ -389,6 +392,21 @@ class ExamController extends Controller
                 'questions' => $questionsData,
                 'problems' => $problemsData,
             ],
+        ]);
+    }
+
+    private function newAttempt(Exam $exam, $user, Request $request): ExamAttempt
+    {
+        return ExamAttempt::create([
+            'exam_id' => $exam->id,
+            'user_id' => $user->id,
+            // Số lớn nhất + 1 (không dùng count + 1): admin có thể đã xoá 1 lượt ở giữa,
+            // còn (exam_id, user_id, attempt_number) là unique.
+            'attempt_number' => (int) ExamAttempt::where('exam_id', $exam->id)->where('user_id', $user->id)->max('attempt_number') + 1,
+            'status' => 'IN_PROGRESS',
+            'started_at' => now(),
+            'session_token' => Str::random(40),
+            'device_info' => array_merge((array) $request->input('device_info', []), ['ip' => $request->ip()]),
         ]);
     }
 

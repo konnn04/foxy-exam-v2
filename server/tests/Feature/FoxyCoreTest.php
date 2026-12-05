@@ -265,7 +265,7 @@ class FoxyCoreTest extends TestCase
 
         $token = $teacher->createToken('test')->plainTextToken;
 
-        // 1st Exam Creation -> should succeed (Free plan allows 1 exam/month)
+        // creating an exam is free; attempts are what the plan counts
         $res1 = $this->withHeader('Authorization', 'Bearer ' . $token)
             ->postJson('/api/v1/admin/exams', [
                 'course_id' => $course->id,
@@ -277,7 +277,8 @@ class FoxyCoreTest extends TestCase
         $res1->assertStatus(201)
             ->assertJsonPath('success', true);
 
-        // 2nd Exam Creation -> should be blocked by QuotaService (QUOTA_EXCEEDED)
+        // the pilot plan stops at 0 attempts: once they are used up no new exam can be created
+        app(\App\Services\CreditService::class)->account($freeOrg)->update(['exam_credits' => 0]);
         $res2 = $this->withHeader('Authorization', 'Bearer ' . $token)
             ->postJson('/api/v1/admin/exams', [
                 'course_id' => $course->id,

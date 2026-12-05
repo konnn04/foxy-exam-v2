@@ -121,7 +121,7 @@ export function OrganizationForm({ user, teams, plans = [], organization }: { us
     type: organization?.type ?? 'UNIVERSITY',
     status: organization?.status ?? 'ACTIVE',
     is_public: organization?.is_public ?? false,
-    plan_name: (organization?.plan_name ?? 'PRO').toUpperCase(),
+    plan_name: (organization?.plan_name ?? 'SEM_S').toUpperCase(),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [processing, setProcessing] = useState(false);

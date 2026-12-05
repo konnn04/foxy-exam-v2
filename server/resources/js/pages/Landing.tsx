@@ -10,6 +10,7 @@ import { DEFAULT_TERMS, hashText } from '@/constants/terms';
 import { Mockup, SectionHead, type MockKind } from '@/components/public/blocks';
 import { shieldsEn, shieldsVi } from '@/constants/landingShields';
 import PostCard, { type PublicPost } from '@/components/public/PostCard';
+import Advantages from '@/components/public/Advantages';
 import {
   ArrowRight,
   BadgeCheck,
@@ -402,6 +403,8 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
+      <Advantages />
 
       {/* 4 LAYERS, each next to its proof */}
       <section className="bg-white py-16 sm:py-24">

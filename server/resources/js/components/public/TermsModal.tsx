@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollText, X } from 'lucide-react';
 import { useSite } from '@/hooks/use-site';
 import { DEFAULT_TERMS } from '@/constants/terms';
@@ -30,10 +30,12 @@ export default function TermsModal({ open, onClose, onAccept, busy = false, erro
   const [agreed, setAgreed] = useState(false);
   const vi = lang === 'vi';
 
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     setAgreed(false);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -41,7 +43,7 @@ export default function TermsModal({ open, onClose, onAccept, busy = false, erro
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

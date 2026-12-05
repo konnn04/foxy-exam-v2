@@ -81,6 +81,7 @@ class ClientReleaseService
 
             return [
                 'version' => $version,
+                'from_github' => true,
                 'tag' => $tag,
                 'published_at' => $clientRelease['published_at'] ?? now()->toIso8601String(),
                 'exe_name' => $exeAsset['name'] ?? 'FoxyExam.Client_0.1.0_x64-setup.exe',

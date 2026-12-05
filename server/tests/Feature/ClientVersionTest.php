@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\RequireClientVersion;
+use App\Models\Exam;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -70,6 +73,32 @@ class ClientVersionTest extends TestCase
         config(['foxy.client.min_version' => '9.0.0']);
 
         $this->getJson('/api/v1/student/notifications')->assertUnauthorized();
+    }
+
+    public function test_entering_an_exam_needs_the_latest_release(): void
+    {
+        config(['foxy.client.min_version' => null, 'foxy.client.require_latest' => true]);
+        Cache::forget('foxy_latest_client_release');
+        $up = true;
+        Http::fake(['api.github.com/*' => function () use (&$up) {
+            return $up ? Http::response([
+                ['tag_name' => 'client-v0.3.0', 'draft' => false, 'prerelease' => false, 'published_at' => '2026-12-01T00:00:00Z', 'assets' => []],
+                ['tag_name' => 'client-v0.2.9', 'draft' => false, 'prerelease' => false, 'published_at' => '2026-11-01T00:00:00Z', 'assets' => []],
+            ]) : Http::response('', 500);
+        }]);
+        $exam = Exam::where('code', 'FOXY-2026')->firstOrFail();
+        $enter = fn (?string $v) => $this->actingAs($this->student, 'sanctum')
+            ->postJson("/api/v1/student/exams/{$exam->id}/precheck", [], $v ? [RequireClientVersion::HEADER => $v] : []);
+
+        $enter('0.2.9')->assertStatus(426)->assertJsonPath('error_code', 'CLIENT_OUTDATED')->assertJsonPath('min_version', '0.3.0');
+        $enter(null)->assertStatus(426);
+        $this->assertNotSame(426, $enter('0.3.0')->status());
+        $this->studentRequest('0.2.9')->assertOk(); // the rest of the app keeps working, so a running attempt is not cut off
+
+        // GitHub unreachable: nobody is held back
+        $up = false;
+        Cache::forget('foxy_latest_client_release');
+        $this->assertNotSame(426, $enter('0.2.9')->status());
     }
 
     public function test_normalize(): void

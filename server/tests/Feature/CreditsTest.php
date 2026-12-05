@@ -62,9 +62,10 @@ class CreditsTest extends TestCase
     public function test_the_first_look_grants_the_plan_allowance(): void
     {
         $row = $this->credits()->account($this->ou);
-        $pro = Plan::where('name', 'PRO')->firstOrFail();
+        $sem = Plan::where('name', 'SEM_S')->firstOrFail();
 
-        $this->assertSame($pro->max_exams_per_month, $row->exam_credits, 'exam credits default to the monthly exam limit');
+        $this->assertSame($sem->exam_credits_per_cycle, $row->exam_credits, 'exam credits are the attempts of the plan');
+        $this->assertSame(2000, $row->exam_credits);
         $this->assertSame(100, $row->ai_credits);
         $this->assertSame(2, CreditTransaction::where('organization_id', $this->ou->id)->where('reason', 'grant')->count());
 
@@ -134,25 +135,41 @@ class CreditsTest extends TestCase
         $this->assertSame(5, $this->credits()->balance($this->ou, 'ai'));
     }
 
-    public function test_creating_an_exam_takes_exam_credits_and_is_refused_at_zero(): void
+    public function test_attempts_take_exam_credits_and_the_semester_plan_bills_overage(): void
     {
         $course = Course::create(['organization_id' => $this->ou->id, 'code' => 'CR101', 'name' => 'Môn CR']);
         $post = fn (string $title) => $this->actingAs($this->admin)->post('/admin/exams', [
             'course_id' => $course->id, 'question_set_id' => $this->set->id, 'title' => $title, 'duration_minutes' => 30, 'ai_face_check' => false,
         ]);
-        $this->credits()->adjust($this->ou, 'exam', 2 - $this->credits()->balance($this->ou, 'exam'), 'adjust', 'test', $this->root->id);
+        $this->credits()->adjust($this->ou, 'exam', 1 - $this->credits()->balance($this->ou, 'exam'), 'adjust', 'test', $this->root->id);
 
         $post('Kỳ 1')->assertSessionHasNoErrors()->assertRedirect('/admin/exams');
-        $exam = Exam::where('title', 'Kỳ 1')->firstOrFail();
-        $this->assertSame(1, $this->credits()->balance($this->ou, 'exam'));
-        $this->assertDatabaseHas('credit_transactions', ['organization_id' => $this->ou->id, 'kind' => 'exam', 'delta' => -1, 'reason' => 'usage', 'ref' => "exam:{$exam->id}"]);
+        $this->assertSame(1, $this->credits()->balance($this->ou, 'exam'), 'creating an exam is free: attempts are charged');
 
-        $post('Kỳ 2')->assertRedirect('/admin/exams');
+        $this->assertFalse($this->credits()->takeAttempt($this->ou, 'attempt:1')['overage']);
         $this->assertSame(0, $this->credits()->balance($this->ou, 'exam'));
+        $this->assertDatabaseHas('credit_transactions', ['organization_id' => $this->ou->id, 'kind' => 'exam', 'delta' => -1, 'reason' => 'usage', 'ref' => 'attempt:1']);
 
-        $post('Kỳ 3')->assertSessionHasErrors(['message' => 'Đơn vị đã hết credit thi (còn 0, cần 1). Liên hệ quản trị nền tảng để nạp thêm hoặc gia hạn gói.']);
+        // SEM_S has an overage price: the next attempts go on and are counted
+        $this->assertTrue($this->credits()->takeAttempt($this->ou, 'attempt:2')['overage']);
+        $this->assertTrue($this->credits()->takeAttempt($this->ou, 'attempt:3')['overage']);
+        $this->assertSame(2, OrganizationCredit::where('organization_id', $this->ou->id)->value('exam_overage'));
+        $post('Kỳ 2')->assertSessionHasNoErrors();
+
+        // a class pack has none: at 0 a new attempt and a new exam are refused
+        $class = Plan::where('name', 'CLASS_50')->firstOrFail();
+        $this->flushSession();
+        $this->actingAs($this->root)->postJson("/admin/platform/credits/{$this->ou->id}/plan", ['plan_id' => $class->id, 'months' => 1])->assertOk();
+        $this->assertSame(50, $this->credits()->balance($this->ou, 'exam'));
+        $this->assertSame(0, OrganizationCredit::where('organization_id', $this->ou->id)->value('exam_overage'), 'a new cycle clears the overage');
+        $this->credits()->adjust($this->ou, 'exam', -50, 'adjust', 'test', $this->root->id);
+        try {
+            $this->credits()->takeAttempt($this->ou, 'attempt:4');
+            $this->fail('a class pack at 0 must refuse');
+        } catch (\App\Exceptions\InsufficientCredits) {
+        }
+        $post('Kỳ 3')->assertSessionHasErrors(['message' => 'Đơn vị đã hết lượt thi (còn 0, cần 1). Liên hệ quản trị nền tảng để nạp thêm hoặc gia hạn gói.']);
         $this->assertFalse(Exam::where('title', 'Kỳ 3')->exists());
-        $this->assertSame(0, $this->credits()->balance($this->ou, 'exam'));
     }
 
     public function test_the_daily_command_renews_per_plan_and_is_idempotent(): void
@@ -163,16 +180,20 @@ class CreditsTest extends TestCase
         $this->artisan('credits:daily')->assertSuccessful();
         $this->assertSame(60, $this->credits()->balance($this->ou, 'ai'), 'same cycle: nothing renewed');
 
+        // keep OU's semester subscription running into its second semester
+        $this->ou->subscriptions()->update(['ends_at' => now()->addYears(2)]);
         $this->travel(1)->months();
+        $this->artisan('credits:daily')->assertSuccessful();
+        $this->assertSame(60, $this->credits()->balance($this->ou, 'ai'), 'a semester plan does not renew after one month');
+
+        $this->travel(5)->months();
         $this->travel(1)->days();
-        // keep OU's PRO subscription running into its second month
-        $this->ou->subscriptions()->update(['ends_at' => now()->addYear()]);
         $this->artisan('credits:daily')->assertSuccessful();
         $this->artisan('credits:daily')->assertSuccessful();
 
         $row = OrganizationCredit::where('organization_id', $this->ou->id)->firstOrFail();
-        $this->assertSame(100, $row->ai_credits, 'reset to the PRO allowance');
-        $this->assertSame(30, $row->exam_credits);
+        $this->assertSame(100, $row->ai_credits, 'reset to the SEM_S allowance');
+        $this->assertSame(2000, $row->exam_credits);
         $this->assertSame(2, CreditTransaction::where('organization_id', $this->ou->id)->where('reason', 'renewal')->count(), 'one renewal line per kind, however often it runs');
         $this->assertSame(40, CreditTransaction::where('organization_id', $this->ou->id)->where('reason', 'renewal')->where('kind', 'ai')->value('delta'));
     }
@@ -224,7 +245,7 @@ class CreditsTest extends TestCase
 
         $free = Plan::where('name', 'FREE')->firstOrFail();
         $this->actingAs($this->root)->postJson("{$url}/plan", ['plan_id' => $free->id, 'months' => 1])->assertOk()
-            ->assertJsonPath('organization.plan', 'FREE')->assertJsonPath('organization.ai_credits', 5)->assertJsonPath('organization.exam_credits', 1);
+            ->assertJsonPath('organization.plan', 'FREE')->assertJsonPath('organization.ai_credits', 5)->assertJsonPath('organization.exam_credits', 200);
         $this->assertSame(1, Subscription::where('organization_id', $this->ou->id)->where('status', 'ACTIVE')->count());
 
         $this->actingAs($this->root)->get('/admin/platform/credits?q=OU')->assertOk()
@@ -254,7 +275,7 @@ class CreditsTest extends TestCase
 
     public function test_the_root_admin_edits_plan_allowances(): void
     {
-        $pro = Plan::where('name', 'PRO')->firstOrFail();
+        $pro = Plan::where('name', 'SEM_S')->firstOrFail();
         $this->actingAs($this->root)->post("/admin/plans/{$pro->id}/update", [
             'display_name' => 'Pro', 'price' => 1, 'max_exams_per_month' => 30, 'max_students_per_exam' => 100, 'storage_limit_gb' => 20,
             'exam_credits_per_cycle' => 40, 'ai_credits_per_cycle' => 1000,

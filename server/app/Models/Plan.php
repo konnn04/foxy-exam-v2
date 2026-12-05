@@ -14,7 +14,12 @@ class Plan extends Model
         'name',
         'display_name',
         'price',
+        'overage_price',
+        'setup_fee',
         'billing_cycle',
+        'period_months',
+        'tier',
+        'sort_order',
         'max_exams_per_month',
         'exam_credits_per_cycle',
         'ai_credits_per_cycle',
@@ -27,6 +32,10 @@ class Plan extends Model
 
     protected $casts = [
         'price' => 'float',
+        'overage_price' => 'float',
+        'setup_fee' => 'float',
+        'period_months' => 'integer',
+        'sort_order' => 'integer',
         'max_exams_per_month' => 'integer',
         'exam_credits_per_cycle' => 'integer',
         'ai_credits_per_cycle' => 'integer',
@@ -52,6 +61,30 @@ class Plan extends Model
         }
 
         return $this->name === 'FREE' ? 5 : self::DEFAULT_AI_CREDITS;
+    }
+
+    /** Months of one credit cycle; 0 = the allowance is granted once for the whole subscription. */
+    public function periodMonths(): int
+    {
+        return max(0, (int) ($this->period_months ?? 1));
+    }
+
+    /** "lớp", "học kỳ", "năm"... what the price is for. */
+    public function periodLabel(): string
+    {
+        return match (true) {
+            $this->tier === 'class' => 'lớp',
+            $this->periodMonths() === 0 => 'gói',
+            $this->periodMonths() === 6 => 'học kỳ',
+            $this->periodMonths() === 12 => 'năm',
+            $this->periodMonths() === 1 => 'tháng',
+            default => $this->periodMonths() . ' tháng',
+        };
+    }
+
+    public function allowsOverage(): bool
+    {
+        return (float) ($this->overage_price ?? 0) > 0;
     }
 
     public function subscriptions(): HasMany

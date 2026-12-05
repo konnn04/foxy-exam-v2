@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { Check, CreditCard, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { PlanItem } from '@/types/admin';
-import { Field, FxButton, FxInput, IconButton, Meter, Modal, PageHeader, Panel, PanelTitle, Pill, Segmented, ToggleList } from '@/components/foxy/ui';
+import { Field, FxButton, FxInput, FxSelect, IconButton, Meter, Modal, PageHeader, Panel, PanelTitle, Pill, Segmented, ToggleList } from '@/components/foxy/ui';
 import { useDialog } from '@/components/foxy/dialogs';
 import { BillingTab } from './billing-tab';
-import type { InvoiceItem, OrgCredits } from '@/types/admin';
+import type { InvoiceItem, InvoiceOrg, OrgCredits } from '@/types/admin';
+import { Combobox } from '@/components/foxy/combobox';
 import { CreditLedger, CreditUsage } from '@/components/foxy/credit-ledger';
 import { formatDate } from '@/lib/datetime';
 import { cn } from '@/lib/utils';
@@ -26,16 +27,35 @@ interface SaasPlansTabProps {
   myOrgQuota?: Quota;
   currentOrgPlan?: string;
   invoices?: InvoiceItem[];
+  invoiceOrgs?: InvoiceOrg[];
   isSuperAdmin?: boolean;
   credits?: OrgCredits;
 }
 
 const money = (n: number) => (Number(n) === 0 ? '0 đ' : `${Number(n).toLocaleString('vi-VN')} đ`);
+const PERIODS = [
+  { value: 0, label: 'Một lần (theo lớp, thí điểm)' },
+  { value: 1, label: '1 tháng' },
+  { value: 6, label: 'Học kỳ (6 tháng)' },
+  { value: 12, label: '12 tháng' },
+];
+const TIERS = [
+  { value: 'pilot', label: 'Thí điểm' },
+  { value: 'class', label: 'Theo lớp' },
+  { value: 'semester', label: 'Học kỳ' },
+  { value: 'onprem', label: 'Tại chỗ' },
+];
+const periodLabel = (p: Pick<PlanItem, 'tier' | 'period_months'>) =>
+  p.tier === 'class' ? 'lớp' : p.period_months === 0 ? 'gói' : p.period_months === 6 ? 'học kỳ' : p.period_months === 12 ? 'năm' : p.period_months === 1 ? 'tháng' : `${p.period_months} tháng`;
 type PlanForm = {
   name: string;
   display_name: string;
   price: number;
   max_exams_per_month: number;
+  period_months: number;
+  tier: PlanItem['tier'];
+  overage_price: number | null;
+  setup_fee: number | null;
   exam_credits_per_cycle: number | null;
   ai_credits_per_cycle: number | null;
   max_students_per_exam: number;
@@ -44,7 +64,7 @@ type PlanForm = {
   has_code_replay: boolean;
   is_active: boolean;
 };
-const EMPTY: PlanForm = { name: '', display_name: '', price: 990000, max_exams_per_month: 20, exam_credits_per_cycle: null, ai_credits_per_cycle: 100, max_students_per_exam: 100, storage_limit_gb: 25, has_ai_proctoring: true, has_code_replay: true, is_active: true };
+const EMPTY: PlanForm = { name: '', display_name: '', price: 18000000, max_exams_per_month: 9999, period_months: 6, tier: 'semester', overage_price: 9000, setup_fee: null, exam_credits_per_cycle: 2000, ai_credits_per_cycle: 100, max_students_per_exam: 100, storage_limit_gb: 25, has_ai_proctoring: true, has_code_replay: true, is_active: true };
 const optionalInt = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.floor(Number(v) || 0)));
 const examAllowance = (p: Pick<PlanItem, 'exam_credits_per_cycle' | 'max_exams_per_month'>) => p.exam_credits_per_cycle ?? p.max_exams_per_month;
 const aiAllowance = (p: Pick<PlanItem, 'ai_credits_per_cycle' | 'name'>) => p.ai_credits_per_cycle ?? (p.name === 'FREE' ? 5 : 30);
@@ -55,7 +75,8 @@ export function SaasPlansTab(props: SaasPlansTabProps) {
 
 /* ------------------------------------------------------------ platform: manage plans + invoices */
 
-function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps) {
+function PlatformPlans({ plans, invoices = [], invoiceOrgs = [], isSuperAdmin }: SaasPlansTabProps) {
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const dialog = useDialog();
   const [view, setView] = useState<'plans' | 'invoices'>('plans');
   const [editing, setEditing] = useState<PlanItem | 'new' | null>(null);
@@ -73,6 +94,10 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
             display_name: plan.display_name,
             price: plan.price,
             max_exams_per_month: plan.max_exams_per_month,
+            period_months: plan.period_months ?? 1,
+            tier: plan.tier ?? 'semester',
+            overage_price: plan.overage_price ?? null,
+            setup_fee: plan.setup_fee ?? null,
             exam_credits_per_cycle: plan.exam_credits_per_cycle ?? null,
             ai_credits_per_cycle: plan.ai_credits_per_cycle ?? null,
             max_students_per_exam: plan.max_students_per_exam,
@@ -124,9 +149,13 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
                 { value: 'invoices', label: `Hóa đơn (${invoices.length})` },
               ]}
             />
-            {view === 'plans' && (
+            {view === 'plans' ? (
               <FxButton variant="primary" icon={Plus} onClick={() => open('new')}>
                 Thêm gói
+              </FxButton>
+            ) : (
+              <FxButton variant="primary" icon={Plus} onClick={() => setInvoiceOpen(true)}>
+                Tạo hóa đơn
               </FxButton>
             )}
           </>
@@ -157,7 +186,7 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
               </div>
               <div className="flex items-baseline gap-1.5">
                 <span className="text-2xl font-bold tabular-nums">{money(p.price)}</span>
-                <span className="text-xs text-muted-foreground">/ tháng</span>
+                <span className="text-xs text-muted-foreground">/ {periodLabel(p)}</span>
               </div>
               <PlanFacts plan={p} />
             </Panel>
@@ -182,18 +211,33 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
       >
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
           <Field label="Mã gói" error={errors.name}>
-            <FxInput mono value={form.name} disabled={editing !== 'new'} placeholder="PRO" onChange={(e) => setForm({ ...form, name: e.target.value.toUpperCase() })} />
+            <FxInput mono value={form.name} disabled={editing !== 'new'} placeholder="SEM_S" onChange={(e) => setForm({ ...form, name: e.target.value.toUpperCase() })} />
           </Field>
           <Field label="Tên hiển thị" error={errors.display_name}>
             <FxInput value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
           </Field>
         </div>
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))' }}>
-          <Field label="Giá / tháng" error={errors.price}>
+          <Field label={`Giá / ${periodLabel(form)}`} error={errors.price}>
             <FxInput type="number" min={0} suffix="đ" value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} />
           </Field>
-          <Field label="Kỳ thi tối đa / tháng" error={errors.max_exams_per_month}>
-            <FxInput type="number" min={1} value={form.max_exams_per_month} onChange={(e) => setForm({ ...form, max_exams_per_month: Number(e.target.value) })} />
+          <Field label="Kỳ hạn" error={errors.period_months}>
+            <FxSelect value={form.period_months} onChange={(e) => setForm({ ...form, period_months: Number(e.target.value) })}>
+              {PERIODS.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </FxSelect>
+          </Field>
+          <Field label="Nhóm trên trang Bảng giá" error={errors.tier}>
+            <FxSelect value={form.tier} onChange={(e) => setForm({ ...form, tier: e.target.value as PlanItem['tier'] })}>
+              {TIERS.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </FxSelect>
           </Field>
           <Field label="Thí sinh tối đa / kỳ" error={errors.max_students_per_exam}>
             <FxInput type="number" min={1} value={form.max_students_per_exam} onChange={(e) => setForm({ ...form, max_students_per_exam: Number(e.target.value) })} />
@@ -203,11 +247,19 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
           </Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Credit thi / chu kỳ" optional error={errors.exam_credits_per_cycle} hint={`Để trống: bằng số kỳ thi / tháng (${form.max_exams_per_month}).`}>
+          <Field label="Lượt thi / chu kỳ" error={errors.exam_credits_per_cycle} hint={form.period_months === 0 ? 'Cấp một lần cho cả gói. Một lượt = một thí sinh làm một bài thi.' : 'Cấp lại đầu mỗi chu kỳ. Một lượt = một thí sinh làm một bài thi.'}>
             <FxInput type="number" min={0} value={form.exam_credits_per_cycle ?? ''} onChange={(e) => setForm({ ...form, exam_credits_per_cycle: optionalInt(e.target.value) })} />
           </Field>
           <Field label="Credit AI / chu kỳ" optional error={errors.ai_credits_per_cycle} hint={`Để trống: ${form.name === 'FREE' ? 5 : 30} credit. Mỗi bộ đề tạo bằng AI hệ thống trừ credit AI.`}>
             <FxInput type="number" min={0} value={form.ai_credits_per_cycle ?? ''} onChange={(e) => setForm({ ...form, ai_credits_per_cycle: optionalInt(e.target.value) })} />
+          </Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Giá vượt gói / lượt" optional error={errors.overage_price} hint="Để trống: hết lượt thì thí sinh không bắt đầu được lượt thi mới.">
+            <FxInput type="number" min={0} suffix="đ" value={form.overage_price ?? ''} onChange={(e) => setForm({ ...form, overage_price: e.target.value.trim() === '' ? null : Math.max(0, Number(e.target.value) || 0) })} />
+          </Field>
+          <Field label="Phí triển khai" optional error={errors.setup_fee} hint="Thu một lần, ví dụ gói tại chỗ.">
+            <FxInput type="number" min={0} suffix="đ" value={form.setup_fee ?? ''} onChange={(e) => setForm({ ...form, setup_fee: e.target.value.trim() === '' ? null : Math.max(0, Number(e.target.value) || 0) })} />
           </Field>
         </div>
         <ToggleList
@@ -218,14 +270,135 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
           ]}
         />
       </Modal>
+      <InvoiceModal open={invoiceOpen} onClose={() => setInvoiceOpen(false)} plans={plans} orgs={invoiceOrgs} />
     </div>
   );
 }
 
-function PlanFacts({ plan }: { plan: Pick<PlanItem, 'name' | 'max_exams_per_month' | 'exam_credits_per_cycle' | 'ai_credits_per_cycle' | 'max_students_per_exam' | 'storage_limit_gb' | 'has_ai_proctoring' | 'has_code_replay'> }) {
+const PAY_METHODS = [
+  { value: 'BANK_TRANSFER', label: 'Chuyển khoản' },
+  { value: 'VNPAY', label: 'VNPAY' },
+  { value: 'MOMO', label: 'MoMo' },
+  { value: 'CREDIT_CARD', label: 'Thẻ tín dụng' },
+];
+
+function InvoiceModal({ open, onClose, plans, orgs }: { open: boolean; onClose: () => void; plans: PlanItem[]; orgs: InvoiceOrg[] }) {
+  const dialog = useDialog();
+  const blank = { organization_id: null as number | null, plan_id: null as number | null, months: 1, amount: 0, status: 'PENDING', payment_method: 'BANK_TRANSFER', transaction_id: '', notes: '' };
+  const [f, setF] = useState(blank);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const priceOf = (planId: number | null) => Number(plans.find((p) => p.id === planId)?.price ?? 0);
+
+  React.useEffect(() => {
+    if (open) {
+      setF(blank);
+      setErrors({});
+    }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pickOrg = (id: number) => {
+    const planId = orgs.find((o) => o.id === id)?.plan_id ?? f.plan_id;
+    setF({ ...f, organization_id: id, plan_id: planId, amount: priceOf(planId) * f.months });
+  };
+
+  const save = () => {
+    setBusy(true);
+    const { months: _m, ...body } = f;
+    void _m;
+    router.post('/admin/invoices', body, {
+      preserveScroll: true,
+      onError: setErrors,
+      onSuccess: () => {
+        onClose();
+        dialog.toast.success('Đã tạo hóa đơn');
+      },
+      onFinish: () => setBusy(false),
+    });
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      width={600}
+      title="Tạo hóa đơn"
+      desc="Ghi nhận khoản thu của một tổ chức. Hóa đơn chờ thanh toán có thể xác nhận đã thu sau."
+      footer={
+        <>
+          <FxButton onClick={onClose}>Hủy</FxButton>
+          <FxButton variant="primary" disabled={busy || !f.organization_id || !f.plan_id} onClick={save}>
+            Tạo hóa đơn
+          </FxButton>
+        </>
+      }
+    >
+      <Field label="Tổ chức" error={errors.organization_id}>
+        <Combobox
+          items={orgs.map((o) => ({ value: o.id, label: o.name, hint: o.code }))}
+          value={f.organization_id}
+          onChange={(it) => pickOrg(Number(it.value))}
+          placeholder="Tìm tổ chức…"
+          invalid={!!errors.organization_id}
+        />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Field label="Gói cước" error={errors.plan_id}>
+          <FxSelect value={f.plan_id ?? ''} onChange={(e) => { const id = Number(e.target.value) || null; setF({ ...f, plan_id: id, amount: priceOf(id) * f.months }); }}>
+            <option value="">Chọn gói…</option>
+            {plans.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.display_name} ({money(p.price)} / tháng)
+              </option>
+            ))}
+          </FxSelect>
+        </Field>
+        <Field label="Số tháng">
+          <FxInput type="number" min={1} max={36} value={f.months} onChange={(e) => { const m = Math.max(1, Math.floor(Number(e.target.value) || 1)); setF({ ...f, months: m, amount: priceOf(f.plan_id) * m }); }} />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Số tiền" error={errors.amount} hint="Tự tính theo giá gói × số tháng, có thể sửa.">
+          <FxInput type="number" min={0} suffix="đ" value={f.amount} onChange={(e) => setF({ ...f, amount: Math.max(0, Number(e.target.value) || 0) })} />
+        </Field>
+        <Field label="Phương thức" error={errors.payment_method}>
+          <FxSelect value={f.payment_method} onChange={(e) => setF({ ...f, payment_method: e.target.value })}>
+            {PAY_METHODS.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </FxSelect>
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Trạng thái" error={errors.status}>
+          <Segmented
+            value={f.status}
+            onChange={(v) => setF({ ...f, status: v })}
+            options={[
+              { value: 'PENDING', label: 'Chờ thanh toán' },
+              { value: 'PAID', label: 'Đã thu' },
+            ]}
+          />
+        </Field>
+        <Field label="Mã giao dịch" optional error={errors.transaction_id}>
+          <FxInput mono value={f.transaction_id} onChange={(e) => setF({ ...f, transaction_id: e.target.value })} />
+        </Field>
+      </div>
+      <Field label="Ghi chú" optional error={errors.notes}>
+        <FxInput value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder={f.months > 1 ? `Thanh toán ${f.months} tháng` : undefined} />
+      </Field>
+    </Modal>
+  );
+}
+
+function PlanFacts({ plan }: { plan: Pick<PlanItem, 'name' | 'price' | 'tier' | 'period_months' | 'overage_price' | 'setup_fee' | 'max_exams_per_month' | 'exam_credits_per_cycle' | 'ai_credits_per_cycle' | 'max_students_per_exam' | 'storage_limit_gb' | 'has_ai_proctoring' | 'has_code_replay'> }) {
   const rows: [string, React.ReactNode][] = [
-    ['Kỳ thi / tháng', plan.max_exams_per_month.toLocaleString('en')],
-    ['Credit thi / chu kỳ', examAllowance(plan).toLocaleString('en')],
+    [plan.period_months === 0 ? 'Lượt thi (cấp một lần)' : `Lượt thi / ${periodLabel(plan)}`, examAllowance(plan) >= 1_000_000 ? 'Không giới hạn' : examAllowance(plan).toLocaleString('en')],
+    ...(Number(plan.price) > 0 && examAllowance(plan) < 1_000_000 ? [['Quy ra / lượt', money(Math.round(Number(plan.price) / examAllowance(plan)))] as [string, React.ReactNode]] : []),
+    ['Vượt gói', plan.overage_price ? `${money(plan.overage_price)} / lượt` : 'Dừng khi hết lượt'],
+    ...(plan.setup_fee ? [['Phí triển khai', money(plan.setup_fee)] as [string, React.ReactNode]] : []),
     ['Credit AI / chu kỳ', aiAllowance(plan).toLocaleString('en')],
     ['Thí sinh / kỳ', plan.max_students_per_exam.toLocaleString('en')],
     ['Lưu trữ', `${plan.storage_limit_gb} GB`],
@@ -271,10 +444,10 @@ function CreditsPanel({ credits }: { credits: OrgCredits }) {
     <Panel className="flex flex-col gap-4">
       <PanelTitle
         title="Tín dụng (credit)"
-        desc={`Mỗi kỳ thi mới trừ ${credits.exam_cost} credit thi. Mỗi lần tạo câu hỏi bằng AI hệ thống trừ ${credits.ai_cost} credit AI; dùng khoá API riêng của trường thì không tốn credit.${credits.renews_at ? ` Cấp lại theo gói ngày ${formatDate(credits.renews_at)}.` : ''}`}
+        desc={`Mỗi thí sinh bắt đầu một lượt thi trừ 1 lượt.${credits.overage_price ? ` Hết lượt vẫn thi được, tính vượt gói ${money(credits.overage_price)} / lượt.` : ''} Mỗi lần tạo câu hỏi bằng AI hệ thống trừ ${credits.ai_cost} credit AI; dùng khoá API riêng của trường thì không tốn credit.${credits.renews_at ? ` Cấp lại theo gói ngày ${formatDate(credits.renews_at)}.` : ''}`}
       />
       <div className="grid gap-px overflow-hidden rounded-lg border border-border bg-border" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))' }}>
-        {tile('Credit thi', credits.exam_credits, credits.exam_allowance, 'Hạn mức của chu kỳ')}
+        {tile('Lượt thi', credits.exam_credits, credits.exam_allowance, credits.exam_overage ? `Đã vượt gói ${credits.exam_overage.toLocaleString('vi-VN')} lượt trong chu kỳ này` : 'Hạn mức của chu kỳ')}
         {tile('Credit AI', credits.ai_credits, credits.ai_allowance, credits.allow_system_ai ? 'Dùng cho AI hệ thống' : 'AI hệ thống chưa được mở cho đơn vị')}
       </div>
       <CreditLedger ledger={credits.ledger} onPage={(page) => router.get(window.location.pathname, { ledger_page: page }, { only: ['credits'], preserveState: true, preserveScroll: true, replace: true })} />
@@ -339,7 +512,7 @@ function OrganizationQuota({ plans, myOrgQuota, currentOrgPlan, credits }: SaasP
               </div>
               <div className="flex items-baseline gap-1.5">
                 <span className="text-xl font-bold tabular-nums">{money(p.price)}</span>
-                <span className="text-xs text-muted-foreground">/ tháng</span>
+                <span className="text-xs text-muted-foreground">/ {periodLabel(p)}</span>
               </div>
               <PlanFacts plan={p} />
             </Panel>

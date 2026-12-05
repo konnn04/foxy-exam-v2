@@ -69,17 +69,17 @@ class AdminController extends Controller
         $user = $request->user();
         $org = $user->organization;
 
-        // 1. Exam credits (they replace the monthly cap, same rule as the web form)
+        // 1. Exam credits count attempts (same rule as the web form): refused only when nobody could sit it
         $credits = app(\App\Services\CreditService::class);
-        $examCost = \App\Support\SystemAi::examCost();
+        $examCost = 0;
         $balance = $credits->balance($org, 'exam');
-        if ($balance < $examCost) {
+        if (!$credits->canStartAttempt($org)) {
             return response()->json([
                 'success' => false,
                 'error_code' => 'QUOTA_EXCEEDED',
-                'message' => (new \App\Exceptions\InsufficientCredits('exam', $balance, $examCost))->getMessage(),
+                'message' => (new \App\Exceptions\InsufficientCredits('exam', $balance, 1))->getMessage(),
                 'current' => $balance,
-                'limit' => $examCost,
+                'limit' => 1,
             ], 403);
         }
 
@@ -115,8 +115,6 @@ class AdminController extends Controller
                     'monitoring_config' => $validated['monitoring_config'] ?? [],
                     'created_by' => $user->id,
                 ]);
-                $credits->consume($org, 'exam', $examCost, "exam:{$exam->id}", $exam->title);
-
                 return $exam;
             });
         } catch (\App\Exceptions\InsufficientCredits $e) {

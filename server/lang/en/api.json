@@ -29,6 +29,7 @@
   "exam.previous_time_up": "Your previous attempt ran out of time and was submitted automatically with the saved answers.",
   "exam.resumed": "Resuming your exam in progress.",
   "exam.max_attempts": "You have used all allowed attempts (:used/:max) for this exam.",
+  "exam.no_attempts_left": "The organizing unit has used up the attempts of its plan. Please tell your proctor or lecturer.",
   "exam.started": "Exam started.",
   "exam.attempt_forbidden": "You do not have access to this attempt.",
   "exam.submitted_cannot_continue": "This exam has been submitted and cannot be continued.",
@@ -112,5 +113,6 @@
   "telemetry.op_logged": "Operation log recorded.",
   "telemetry.violation_logged": "Violation recorded.",
   "client.outdated": "This FoxyExam Client version is out of date. Please update to :min or later to continue.",
+  "client.outdated_exam": "Update FoxyExam Client to the latest version (:latest) before entering the exam.",
   "identity.locked": "Your face has not been verified again, so the answer was not saved. Press \"Verify again\"."
 }

@@ -78,6 +78,7 @@ class PlatformCreditsController extends Controller
             'subscription_status' => $sub?->status ?? 'NONE',
             'ends_at' => $sub?->ends_at?->toIso8601String(),
             'exam_credits' => $c->exam_credits,
+            'exam_overage' => (int) $c->exam_overage,
             'ai_credits' => $c->ai_credits,
             'exam_allowance' => $c->exam_allowance,
             'ai_allowance' => $c->ai_allowance,

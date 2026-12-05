@@ -9,6 +9,7 @@ use App\Models\Exam;
 use App\Models\Invoice;
 use App\Models\Organization;
 use App\Models\Plan;
+use App\Support\PlanCatalog;
 use App\Models\ProgrammingProblem;
 use App\Models\QuestionSet;
 use App\Models\Subscription;
@@ -24,46 +25,13 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Create SaaS Plans
-        $freePlan = Plan::firstOrCreate(['name' => 'FREE'], [
-            'display_name' => 'Gói Trải Nghiệm (Free)',
-            'price' => 0,
-            'billing_cycle' => 'MONTHLY',
-            'max_exams_per_month' => 1,
-            'exam_credits_per_cycle' => 1,
-            'ai_credits_per_cycle' => 5,
-            'max_students_per_exam' => 20,
-            'storage_limit_gb' => 1,
-            'has_ai_proctoring' => false,
-            'has_code_replay' => false,
-            'is_active' => true,
-        ]);
-
-        $proPlan = Plan::firstOrCreate(['name' => 'PRO'], [
-            'display_name' => 'Gói Chuyên Nghiệp (Pro)',
-            'price' => 1490000, // 1.490.000đ / tháng
-            'billing_cycle' => 'MONTHLY',
-            'max_exams_per_month' => 30,
-            'ai_credits_per_cycle' => 100,
-            'max_students_per_exam' => 100,
-            'storage_limit_gb' => 20,
-            'has_ai_proctoring' => true,
-            'has_code_replay' => true,
-            'is_active' => true,
-        ]);
-
-        $enterprisePlan = Plan::firstOrCreate(['name' => 'ENTERPRISE'], [
-            'display_name' => 'Gói Doanh Nghiệp / Đại Học (Enterprise)',
-            'price' => 4990000,
-            'billing_cycle' => 'YEARLY',
-            'max_exams_per_month' => 9999,
-            'ai_credits_per_cycle' => 1000,
-            'max_students_per_exam' => 1000,
-            'storage_limit_gb' => 500,
-            'has_ai_proctoring' => true,
-            'has_code_replay' => true,
-            'is_active' => true,
-        ]);
+        // 1. SaaS plans: the per-attempt catalogue of the project proposal (App\Support\PlanCatalog)
+        foreach (PlanCatalog::PLANS as $name => $row) {
+            Plan::updateOrCreate(['name' => $name], $row + ['billing_cycle' => $row['period_months'] === 12 ? 'YEARLY' : ($row['period_months'] === 0 ? 'ONCE' : 'MONTHLY'), 'is_active' => true]);
+        }
+        $freePlan = Plan::where('name', 'FREE')->firstOrFail();
+        $proPlan = Plan::where('name', 'SEM_S')->firstOrFail();
+        $enterprisePlan = Plan::where('name', 'ONPREM')->firstOrFail();
 
         // 2. Root Organization (Super Platform)
         $rootOrg = Organization::firstOrCreate(['code' => 'ROOT'], [

@@ -42,15 +42,18 @@ final class PublicFacts
     /** Active plans, cheapest first. Prices are list prices in VND; a quote for a school is made by the sales team. */
     public static function plans(): array
     {
-        return Cache::remember('public_facts.plans', self::TTL, fn () => Plan::where('is_active', true)->orderBy('price')->get()
+        return Cache::remember('public_facts.plans', self::TTL, fn () => Plan::where('is_active', true)->orderBy('sort_order')->orderBy('price')->get()
             ->map(fn (Plan $p) => [
                 'code' => $p->name,
                 'name' => $p->display_name ?: $p->name,
                 'price_vnd' => (int) $p->price,
-                'billing' => match ($p->billing_cycle) {
-                    'MONTHLY' => 'tháng', 'YEARLY' => 'năm', 'ONCE' => 'một lần', default => (string) $p->billing_cycle,
-                },
-                'exams_per_month' => $p->max_exams_per_month,
+                'kind' => ['pilot' => 'dùng thử', 'class' => 'theo lớp (mua một lần)', 'semester' => 'theo học kỳ', 'onprem' => 'cài đặt tại chỗ'][$p->tier] ?? $p->tier,
+                'price_per' => $p->periodLabel(),
+                'attempts' => $p->exam_credits_per_cycle >= 1_000_000 ? 'không giới hạn' : (int) $p->exam_credits_per_cycle,
+                'price_per_attempt_vnd' => $p->price > 0 && $p->exam_credits_per_cycle && $p->exam_credits_per_cycle < 1_000_000 ? (int) round($p->price / $p->exam_credits_per_cycle) : null,
+                'overage_per_attempt_vnd' => $p->overage_price !== null ? (int) $p->overage_price : null,
+                'setup_fee_vnd' => $p->setup_fee !== null ? (int) $p->setup_fee : null,
+                'ai_question_credits' => (int) $p->ai_credits_per_cycle,
                 'students_per_exam' => $p->max_students_per_exam,
                 'storage_gb' => $p->storage_limit_gb,
                 'ai_proctoring' => (bool) $p->has_ai_proctoring,

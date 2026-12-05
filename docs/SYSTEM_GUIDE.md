@@ -69,7 +69,7 @@ Không có vai trò "giám thị" riêng: giám thị là `TEACHER` hoặc `ORG_
 
 ### 2.3 Gói cước
 
-Bảng `plans`: số kỳ thi mỗi tháng, số thí sinh mỗi kỳ thi, dung lượng, có AI giám sát hay không, có phát lại code hay không. Trường không có gói đang hoạt động dùng gói FREE: 1 kỳ thi/tháng, 20 thí sinh, không AI. Khi tạo kỳ thi (web và API), giới hạn "số kỳ thi mỗi tháng" đã được thay bằng **credit thi**; mặc định số credit thi mỗi chu kỳ bằng chính giới hạn đó nên gói FREE vẫn là 1 kỳ thi/chu kỳ. Xem mục 16.
+Bảng `plans`: giá, kỳ hạn (`period_months`), số **lượt thi** mỗi chu kỳ, giá vượt gói, phí triển khai, số thí sinh mỗi kỳ thi, dung lượng, có AI giám sát hay không, có phát lại code hay không. Danh mục gói của thuyết minh dự án nằm ở `App\Support\PlanCatalog` và [PRICING.md](PRICING.md). Trường không có gói đang hoạt động dùng gói FREE (Thí điểm, 200 lượt). Phí tính theo lượt thi (một thí sinh làm một bài thi), không theo số kỳ thi. Xem mục 16.
 
 ### 2.4 Nội dung website (CMS)
 
@@ -677,23 +677,25 @@ Có: tài liệu được gửi tới Gemini hoặc DeepSeek bằng khoá API c�
 
 ### 16.1 Hai loại credit
 
-Mỗi đơn vị có hai số dư trong `organization_credits`: **credit thi** (`exam_credits`) và **credit AI** (`ai_credits`).
+Mỗi đơn vị có hai số dư trong `organization_credits`: **lượt thi** (`exam_credits`, một lượt = một thí sinh làm một bài thi) và **credit AI** (`ai_credits`). Số lượt đã vượt gói trong chu kỳ nằm ở `exam_overage`.
 Mọi thay đổi đi qua `App\Services\CreditService`: khoá dòng số dư (`lockForUpdate`), ghi một dòng sổ `credit_transactions` kèm `balance_after`, không bao giờ để số dư âm (thiếu thì ném `InsufficientCredits`, không ghi gì).
-Lý do (`reason`) trong sổ: `grant` (cấp lần đầu), `renewal` (cấp lại theo chu kỳ), `topup` (nền tảng nạp thêm), `usage` (sử dụng), `refund` (hoàn lại), `adjust` (điều chỉnh, có thể âm).
+Lý do (`reason`) trong sổ: `grant` (cấp lần đầu), `renewal` (cấp lại theo chu kỳ), `topup` (nền tảng nạp thêm), `usage` (sử dụng), `overage` (lượt thi vượt gói, delta 0, để đối soát hoá đơn), `refund` (hoàn lại), `adjust` (điều chỉnh, có thể âm).
 Gia hạn và hoàn tiền có `idempotency_key` duy nhất nên không thể ghi hai lần.
 
 | Thao tác | Trừ | Ghi chú |
 |---|---|---|
-| Tạo kỳ thi (`POST /admin/exams`, `POST /api/v1/admin/exams`) | `credits.exam_cost` credit thi (mặc định 1) | Trừ trong cùng transaction với việc tạo kỳ thi; hết credit → lỗi "Đơn vị đã hết credit thi…" và không tạo gì. Xoá kỳ thi không hoàn credit |
+| Thí sinh bắt đầu một lượt thi (`POST /api/v1/student/exams/{id}/start`, lượt mới) | 1 lượt thi | Trừ trong cùng transaction với việc tạo `exam_attempts` (ref `attempt:{id}`). Làm tiếp lượt đang dở không trừ. Hết lượt: gói có `overage_price` (gói học kỳ) vẫn cho thi, tăng `exam_overage` và ghi dòng `overage`; gói khác trả 402 `NO_ATTEMPTS_LEFT` |
+| Tạo kỳ thi (`POST /admin/exams`, `POST /api/v1/admin/exams`) | 0 | Chỉ từ chối khi đơn vị không thể bắt đầu thêm lượt nào (`CreditService::canStartAttempt`) |
 | Tạo câu hỏi bằng **AI hệ thống** (trong bộ đề, hoặc "Tạo bộ đề từ file") | `credits.ai_cost` credit AI (mặc định 1) cho mỗi lần chạy AI | Trừ **trước** khi gọi nhà cung cấp, **hoàn lại** nếu gọi lỗi, JSON hỏng hoặc không có câu nào dùng được. Lưu bộ đề sau đó không trừ thêm |
 | Tạo câu hỏi bằng **khoá API riêng của trường** | 0 | Chi phí tính trên tài khoản nhà cung cấp của trường |
 
-Giá (`credits.exam_cost`, `credits.ai_cost`) nằm trong `system_settings`, sửa ở **AI hệ thống** (`/admin/platform/ai`). Đặt 0 để miễn phí.
+Giá AI (`credits.ai_cost`) nằm trong `system_settings` (`credits.exam_cost` không còn dùng), sửa ở **AI hệ thống** (`/admin/platform/ai`). Đặt 0 để miễn phí.
 
 ### 16.2 Hạn mức theo gói và chu kỳ
 
-- `plans.exam_credits_per_cycle`, `plans.ai_credits_per_cycle` (sửa ở trang Gói dịch vụ). Để trống: credit thi = `max_exams_per_month`, credit AI = 30 (gói FREE: 5). Seed: PRO 100, ENTERPRISE 1000 credit AI.
-- **Chu kỳ** = một tháng tính từ `starts_at` của gói đang hoạt động (đơn vị không có gói: từ ngày tạo đơn vị, theo FREE). Áp dụng cho cả gói trả theo năm: hạn mức là theo tháng như "kỳ thi/tháng". Khoá chu kỳ `s{subscription_id}:{số tháng}` hoặc `free:{n}`.
+- `plans.exam_credits_per_cycle` (lượt thi), `plans.ai_credits_per_cycle` (sửa ở trang Gói dịch vụ). Giá trị của từng gói: [PRICING.md](PRICING.md).
+- **Chu kỳ** = `plans.period_months` tháng tính từ `starts_at` của gói đang hoạt động (học kỳ: 6, tại chỗ: 12). `period_months = 0` (gói theo lớp, thí điểm): lượt được cấp **một lần**, không cấp lại, `renews_at` rỗng. Đơn vị không có gói: theo FREE từ ngày tạo đơn vị. Khoá chu kỳ `s{subscription_id}:{n}` (gói 1 tháng), `s{id}:p{period}:{n}` (kỳ hạn khác) hoặc `free:{n}`.
+- Sang chu kỳ mới `exam_overage` về 0; số lượt vượt của chu kỳ cũ vẫn còn trong sổ (`reason = overage`).
 - **Gia hạn = đặt lại (reset), không cộng dồn.** Sang chu kỳ mới số dư bằng đúng hạn mức của gói; phần chưa dùng và phần nạp thêm của chu kỳ trước hết hạn. Lý do: dễ đoán, khớp với giới hạn tháng cũ, không tích luỹ vô hạn. Nạp thêm vì thế nên làm gần đầu chu kỳ, hoặc nâng hạn mức của gói.
 - Gói hết hạn → không còn gói hoạt động → chu kỳ tiếp theo theo FREE.
 - Lần đầu một đơn vị được "nhìn thấy" (mở trang, tạo kỳ thi…), dòng số dư được tạo và cấp hạn mức (`grant`). Mỗi thao tác trừ credit cũng tự gia hạn nếu đã sang chu kỳ mới, nên không phụ thuộc hoàn toàn vào lịch chạy.

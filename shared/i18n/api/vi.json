@@ -29,6 +29,7 @@
   "exam.previous_time_up": "Lượt thi trước đã hết giờ và được nộp tự động với các câu trả lời đã lưu.",
   "exam.resumed": "Tiếp tục bài thi đang làm dở.",
   "exam.max_attempts": "Bạn đã dùng hết số lượt thi cho phép (:used/:max) cho kỳ thi này.",
+  "exam.no_attempts_left": "Đơn vị tổ chức thi đã dùng hết lượt thi của gói. Vui lòng báo giám thị hoặc giảng viên.",
   "exam.started": "Bắt đầu làm bài thi thành công.",
   "exam.attempt_forbidden": "Bạn không có quyền truy cập lượt thi này.",
   "exam.submitted_cannot_continue": "Bài thi đã được nộp, không thể tiếp tục làm bài.",
@@ -112,5 +113,6 @@
   "telemetry.op_logged": "Đã ghi nhận op log.",
   "telemetry.violation_logged": "Đã ghi nhận vi phạm.",
   "client.outdated": "Phiên bản FoxyExam Client này đã cũ. Vui lòng cập nhật lên bản :min trở lên để tiếp tục.",
+  "client.outdated_exam": "Cần cập nhật FoxyExam Client lên bản mới nhất (:latest) trước khi vào thi.",
   "identity.locked": "Khuôn mặt chưa được xác thực lại nên chưa lưu được câu trả lời. Bấm \"Xác thực lại\"."
 }

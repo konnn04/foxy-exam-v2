@@ -125,8 +125,8 @@ export default function PlatformAi({ user, teams, systemAi, providers, costs }: 
         <Panel className="flex flex-col gap-4">
           <PanelTitle title="Giá credit" desc="Số credit bị trừ cho mỗi thao tác. 0 = miễn phí. Hạn mức credit mỗi chu kỳ cấu hình theo gói ở trang Gói dịch vụ." />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Tạo một kỳ thi" error={errors.exam_cost}>
-              <FxInput type="number" min={0} max={1000} suffix="credit thi" value={examCost} onChange={(e) => setExamCost(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+            <Field label="Một lượt thi" hint="Mỗi thí sinh bắt đầu làm bài trừ 1 lượt; tạo kỳ thi không tốn lượt. Số lượt và giá vượt gói đặt theo gói ở trang Gói dịch vụ.">
+              <FxInput type="number" value={1} suffix="lượt thi" disabled />
             </Field>
             <Field label="Một lần tạo câu hỏi bằng AI hệ thống" error={errors.ai_cost} hint="Hoàn lại tự động nếu AI lỗi hoặc không trả về câu dùng được.">
               <FxInput type="number" min={0} max={1000} suffix="credit AI" value={aiCost} onChange={(e) => setAiCost(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />

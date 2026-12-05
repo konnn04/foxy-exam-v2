@@ -32,7 +32,7 @@ const ORG_TYPES = [
 
 type OrgForm = { name: string; code: string; type: string; plan_name: string; status: string; is_public: boolean };
 const fmt = (n: number) => n.toLocaleString('en');
-const BLANK: OrgForm = { name: '', code: '', type: 'UNIVERSITY', plan_name: 'PRO', status: 'ACTIVE', is_public: false };
+const BLANK: OrgForm = { name: '', code: '', type: 'UNIVERSITY', plan_name: 'SEM_S', status: 'ACTIVE', is_public: false };
 
 /** Platform only: the partner organizations. Searched / filtered / paged on the server. */
 export function OrganizationsTab({ organizations, plans = [], listMeta }: OrganizationsTabProps) {
@@ -51,7 +51,7 @@ export function OrganizationsTab({ organizations, plans = [], listMeta }: Organi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const planOptions = plans.length ? plans : (['FREE', 'PRO', 'ENTERPRISE'].map((name) => ({ name, display_name: name })) as PlanItem[]);
+  const planOptions = plans.length ? plans : (['FREE', 'CLASS_50', 'SEM_S', 'ONPREM'].map((name) => ({ name, display_name: name })) as PlanItem[]);
 
   const openCreate = () => {
     setEditing(null);

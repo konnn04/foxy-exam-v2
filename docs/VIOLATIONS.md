@@ -78,7 +78,7 @@ thị phải duyệt. Cột **Che bài**: bài thi bị che tới khi thí sinh 
 |---|---|---|---|---|
 | `PROHIBITED_DEVICE` | Chờ | Có (`AI_LOCK`) | Supervisor agent + dịch vụ vật thể (camera chính và phụ) | Cùng một vật cấm (điện thoại, laptop, sách, điều khiển, TV) ở 2 trong 3 khung gần nhất; báo lại sau 60 s mỗi vật; chưa nhận diện được tai nghe |
 | `REMOTE_SESSION` | Tự | Có | `env_check.rs` (mỗi 60 s) | Đang bị điều khiển từ xa (RDP, xrdp, SSH -X) |
-| `VIRTUAL_MACHINE` | Tự | | `env_check.rs` | App chạy trong máy ảo |
+| `VIRTUAL_MACHINE` | Tự | Chặn vào thi | `env_check.rs` ở precheck | App chạy trong máy ảo: hãng ảo hoá trong CPUID, chuỗi máy ảo trong BIOS/SMBIOS hoặc driver khách (VBoxGuest.sys, vmhgfs.sys…). Kỳ thi bật `block_vm` (mặc định) thì precheck từ chối; chưa có kiểm tra lại giữa giờ thi nên hiện chưa tạo bản ghi vi phạm |
 | `BULK_PASTE` (> 100 ký tự) | Tự | | Server | Xem dòng ở mức Cao |
 
 ## Đã khai báo nhưng chưa có cơ chế phát

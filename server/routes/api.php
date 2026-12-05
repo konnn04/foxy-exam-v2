@@ -67,8 +67,8 @@ Route::prefix('v1')->group(function () {
 
             // Exams Flow
             Route::get('/exams/{exam}', [\App\Http\Controllers\Api\V1\Student\ExamController::class, 'show']);
-            Route::post('/exams/{exam}/precheck', [\App\Http\Controllers\Api\V1\Student\PrecheckController::class, 'store'])->middleware('throttle:20,1');
-            Route::post('/exams/{exam}/start', [\App\Http\Controllers\Api\V1\Student\ExamController::class, 'start'])->middleware('biometric');
+            Route::post('/exams/{exam}/precheck', [\App\Http\Controllers\Api\V1\Student\PrecheckController::class, 'store'])->middleware(['throttle:20,1', \App\Http\Middleware\RequireLatestClient::class]);
+            Route::post('/exams/{exam}/start', [\App\Http\Controllers\Api\V1\Student\ExamController::class, 'start'])->middleware(['biometric', \App\Http\Middleware\RequireLatestClient::class]);
             Route::get('/exams/{exam}/take/{attempt}', [\App\Http\Controllers\Api\V1\Student\ExamController::class, 'take']);
             Route::post('/exams/{exam}/take/{attempt}/save-answer', [\App\Http\Controllers\Api\V1\Student\ExamController::class, 'saveAnswer']);
             Route::post('/exams/{exam}/submit/{attempt}', [\App\Http\Controllers\Api\V1\Student\ExamController::class, 'submit']);
