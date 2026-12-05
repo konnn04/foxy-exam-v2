@@ -20,7 +20,8 @@ async function createClassifier(): Promise<Classifier> {
 }
 
 /**
- * Listens to the microphone during the exam and reports sustained speech. The audio never leaves the machine.
+ * Listens to the microphone during the exam and reports sustained speech. This analysis runs on the machine; the
+ * sound is recorded only when the exam turns on record_audio (published separately by the exam runtime).
  * First choice: MediaPipe Audio Classifier (YAMNet) tells speech from coughs, music, typing… on ~1 s windows.
  * If it cannot load, the old voice-band energy heuristic takes over.
  */

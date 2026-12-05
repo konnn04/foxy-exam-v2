@@ -326,6 +326,18 @@ async def test_phone_camera_detects_multiple_people_and_angle_drift():
     assert core.violations[0][0] == "PHONE_ORIENTATION_INVALID"
 
 
+@pytest.mark.asyncio
+async def test_main_camera_counts_people_by_body_not_face():
+    p, core, ai, run, _ = pipeline(ai_identity=False)
+    ai.objects = [
+        {"label": "person", "score": 0.9, "bbox": [10, 10, 50, 90]},
+        {"label": "person", "score": 0.7, "bbox": [60, 10, 100, 90]},
+    ]
+    assert await run(n=2) == ["MULTIPLE_PEOPLE"]
+    details = core.violations[0][2]
+    assert details["person_count"] == 2 and details["source"] == "agent:objects" and len(details["bboxes"]) == 2
+
+
 def test_annotate_boxes_draws_onto_jpeg():
     rgb = np.zeros((120, 160, 3), dtype=np.uint8)
     raw = to_jpeg(rgb)

@@ -1,8 +1,66 @@
 import { Head } from '@inertiajs/react';
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
-import { Camera, CheckCircle2, Loader2, RefreshCw, RotateCcw, Send, TriangleAlert, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Camera,
+  Check,
+  CheckCircle2,
+  Eye,
+  Hand,
+  Loader2,
+  Move,
+  RefreshCw,
+  RotateCcw,
+  ScanFace,
+  Send,
+  Sun,
+  SunDim,
+  TriangleAlert,
+  UserX,
+  Users,
+  X,
+  ZoomIn,
+  ZoomOut,
+  type LucideIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cropRect, headPose, judge, landmarkBox, LIMITS, PER_STEP, pixelHint, pixelStats, STEPS, TOTAL, type Box, type Hint, type PoseKey, type Signs } from '@/lib/face-capture';
+
+/** The direction of each step as a picture: the arrow sits on the side of the oval the head should turn to (the preview is mirrored). */
+const STEP_ICON: Record<PoseKey, LucideIcon> = { front: ScanFace, left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown };
+const ARROW_AT: Record<PoseKey, string> = {
+  front: 'hidden',
+  left: 'left-[3%] top-[45%] -translate-y-1/2 animate-[nudge-x_1s_ease-in-out_infinite_reverse]',
+  right: 'right-[3%] top-[45%] -translate-y-1/2 animate-[nudge-x_1s_ease-in-out_infinite]',
+  up: 'left-1/2 top-[8%] -translate-x-1/2 animate-[nudge-y_1s_ease-in-out_infinite_reverse]',
+  down: 'bottom-[18%] left-1/2 -translate-x-1/2 animate-[nudge-y_1s_ease-in-out_infinite]',
+};
+const HINT_ICON: Partial<Record<Hint, LucideIcon>> = {
+  noFace: UserX,
+  manyFaces: Users,
+  closer: ZoomIn,
+  farther: ZoomOut,
+  center: Move,
+  eyes: Eye,
+  dark: SunDim,
+  bright: Sun,
+  blurry: Hand,
+  holdStill: Hand,
+  hold: Check,
+  front: ScanFace,
+  left: ArrowLeft,
+  right: ArrowRight,
+  up: ArrowUp,
+  down: ArrowDown,
+  otherSide: RefreshCw,
+  less: Move,
+  level: Move,
+};
+/** Short buzz per photo, a double buzz when a direction is done, a long one at the end (Android; iOS has no vibration API). */
+const buzz = (p: number | number[]) => navigator.vibrate?.(p);
 
 type Phase = 'loading' | 'intro' | 'starting' | 'capture' | 'review' | 'sending' | 'done' | 'gone' | 'error';
 type Lang = 'vi' | 'en';
@@ -278,10 +336,13 @@ export default function FaceEnroll({ token }: { token: string }) {
     out.getContext('2d')?.drawImage(v, r.sx, r.sy, r.sw, r.sh, 0, 0, out.width, out.height);
     const blob = await new Promise<Blob | null>((res) => out.toBlob(res, 'image/jpeg', 0.9));
     if (!blob) return 'blurry';
-    setAll([...shotsRef.current, { id: ++shotId.current, pose, blob, url: URL.createObjectURL(blob), yaw, pitch }]);
+    const next = [...shotsRef.current, { id: ++shotId.current, pose, blob, url: URL.createObjectURL(blob), yaw, pitch }];
+    setAll(next);
     setFlash(true);
     window.setTimeout(() => setFlash(false), 180);
-    navigator.vibrate?.(30);
+    if (next.length >= TOTAL) buzz([90, 60, 90, 60, 200]);
+    else if (next.filter((x) => x.pose === pose).length >= PER_STEP) buzz([50, 70, 50]);
+    else buzz(35);
     return null;
   }, []);
 
@@ -474,12 +535,28 @@ export default function FaceEnroll({ token }: { token: string }) {
             <Loader2 className="size-8 animate-spin" /> {t.loadingModel}
           </div>
         )}
-        {phase === 'capture' && step && (
-          <div className="absolute inset-x-0 top-0 space-y-1 bg-gradient-to-b from-black/80 to-transparent p-4 pb-10 text-center">
-            <p className="text-lg font-semibold">{t.step[step.key]}</p>
-            <p className="min-h-5 text-sm text-zinc-200">{hint ? t.hint[hint] : ''}</p>
-          </div>
-        )}
+        {phase === 'capture' && step && (() => {
+          const StepIcon = STEP_ICON[step.key];
+          const HintIcon = hint ? HINT_ICON[hint] : undefined;
+          return (
+            <>
+              <div className={`pointer-events-none absolute grid size-16 place-items-center rounded-full bg-black/55 text-white ${ARROW_AT[step.key]}`}>
+                <StepIcon className="size-9" strokeWidth={2.5} />
+              </div>
+              <div className="absolute inset-x-0 top-0 flex flex-col items-center gap-2 bg-gradient-to-b from-black/80 to-transparent p-4 pb-10">
+                <span className="flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-base font-semibold backdrop-blur">
+                  <StepIcon className="size-5" /> {t.step[step.key]}
+                </span>
+                {hint && (
+                  <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${hint === 'hold' ? 'bg-emerald-500/85' : hint === 'holdStill' ? 'bg-amber-500/85 text-black' : 'bg-black/60'}`}>
+                    {HintIcon && <HintIcon className="size-3.5" />}
+                    {t.hint[hint]}
+                  </span>
+                )}
+              </div>
+            </>
+          );
+        })()}
         {phase === 'capture' && (
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-4 pt-10">
             {message && <p className="mb-2 text-center text-sm text-amber-300">{message}</p>}

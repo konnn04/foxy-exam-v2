@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { cx } from "./ui";
+import { translate as t } from "../lib/i18n";
 
 /**
  * Drag-to-resize for panes: `size` is the width (axis "x") or height (axis "y") in pixels, remembered per `key`.
@@ -57,7 +58,7 @@ export function ResizeHandle({ axis, onPointerDown, onDoubleClick }: { axis: "x"
       aria-orientation={axis === "x" ? "vertical" : "horizontal"}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
-      title="Kéo để đổi kích thước (nhấp đúp để đặt lại)"
+      title={t("common.resizeHint")}
       className={cx(
         "shrink-0 bg-line transition-colors hover:bg-accent/60 active:bg-accent",
         axis === "x" ? "w-[3px] cursor-col-resize" : "h-[3px] cursor-row-resize",

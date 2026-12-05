@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X } from "lucide-react";
+import { translate as t } from "../lib/i18n";
 
 /**
  * Thanh tiêu đề tự vẽ cho cửa sổ `decorations: false`. Kéo để di chuyển,
@@ -37,16 +38,16 @@ export default function TitleBar({
       <span className="truncate text-xs text-muted">{title}</span>
       <div className="ml-auto flex items-center gap-3">{right}</div>
       <div className="flex h-full items-stretch">
-        <WinButton label="Thu nhỏ" onClick={() => void win.minimize()}>
+        <WinButton label={t("common.minimize")} onClick={() => void win.minimize()}>
           <Minus size={14} />
         </WinButton>
         {maximizable && (
-          <WinButton label="Phóng to" onClick={() => void win.toggleMaximize()}>
+          <WinButton label={t("common.maximize")} onClick={() => void win.toggleMaximize()}>
             <Square size={11} />
           </WinButton>
         )}
         {closable && (
-          <WinButton label="Đóng" danger onClick={() => void win.close()}>
+          <WinButton label={t("common.close")} danger onClick={() => void win.close()}>
             <X size={15} />
           </WinButton>
         )}

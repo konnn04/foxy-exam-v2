@@ -41,7 +41,7 @@ AI agent ◀──xem video ẩn── LiveKit ;  agent ──vi phạm (ký HMA
 - **Máy chủ quyết định.** App thi đo đạc và báo cáo; quyền vào thi, đồng hồ làm bài và việc thu bài do máy chủ quyết định.
 - **Chặn trước, ghi nhận sau.** Điều gì chặn được thì chặn ngay ở phòng chờ hoặc trong giờ thi (che bài). Điều gì không chắc chắn thì ghi thành vi phạm để giám thị xem.
 - **AI chỉ gợi ý.** Vi phạm do AI phát hiện luôn chờ giám thị duyệt. Vi phạm là sự kiện chắc chắn (dán, mở app cấm) được tự xác nhận.
-- **Dữ liệu sinh trắc học tối thiểu.** Âm thanh phân tích ngay trên máy thí sinh, không gửi đi. Ảnh khuôn mặt tham chiếu lưu riêng tư. Thí sinh phải đồng ý ở mỗi lần đăng nhập.
+- **Dữ liệu sinh trắc học tối thiểu.** Tiếng nói được nhận biết ngay trên máy thí sinh; âm thanh chỉ được ghi khi kỳ thi bật "Ghi âm micro cùng video" (`record_audio`) và phòng chờ báo trước. Ảnh khuôn mặt tham chiếu lưu riêng tư. Thí sinh phải đồng ý ở mỗi lần đăng nhập.
 - **Mỗi bước ghi vết.** Precheck, vi phạm (có chuỗi băm), thao tác quản trị (audit log).
 
 ---
@@ -152,16 +152,24 @@ Chỉ `SUPER_ADMIN` ở ngữ cảnh `ROOT` chỉnh được (đường dẫn `/
 
 ### 4.1 Các mục kiểm tra ở phòng chờ
 
+Phòng chờ là các bước có thứ tự (cột bên trái), bước sau chỉ mở khi các bước bắt buộc trước đã đạt; bước đạt thì tự chuyển sang bước kế tiếp, bước không bắt buộc có nút "Bỏ qua":
+
+1. **Đăng ký khuôn mặt**: chỉ hiện (và đứng đầu) khi kỳ thi bật xác thực danh tính mà thí sinh chưa có ảnh tham chiếu; mã QR tự hiện.
+2. **Kiểm tra máy**: kết nối, kỳ thi, màn hình, môi trường máy, ứng dụng cấm (tự chạy).
+3. **Chọn camera**: camera tự mở khi vào bước; chọn camera khác, nhận diện khuôn mặt.
+4. **Xác minh người thật**: màn hình nháy 4 màu (xanh lá, đỏ, tím, vàng, thứ tự ngẫu nhiên) và đo độ đổi màu trên vùng mặt, sau đó chớp mắt và quay đầu.
+5. **Micro**, 6. **Chia sẻ màn hình**, 7. **Camera điện thoại**: theo cấu hình kỳ thi.
+
 | Mục | Chặn khi |
 |---|---|
 | Kết nối máy chủ | Không gọi được máy chủ. Lệch đồng hồ > 2 phút chỉ cảnh báo |
 | Kỳ thi | Chưa mở, đã đóng, không được dự thi, hoặc dịch vụ AI kỳ thi cần đang tắt |
-| Màn hình | Hơn 1 màn hình (kể cả nhân bản, màn hình ảo), hoặc có capture card / video-in |
+| Màn hình | Có capture card / video-in; hơn 1 màn hình (kể cả nhân bản, màn hình ảo) chỉ khi kỳ thi tắt "Cho phép nhiều màn hình" |
 | Môi trường máy | Máy ảo (khi kỳ thi chặn), đang bị điều khiển từ xa, hệ điều hành không được phép |
 | Ứng dụng cấm | Đang chạy app trong danh sách cấm mặc định |
 | Camera | Không mở được; webview không có WebRTC; camera **đang dùng** là camera ảo (khi kỳ thi chặn). Camera ảo khác có trên máy không chặn: danh sách chọn ghi "(camera ảo)", không cho chọn và không bao giờ tự chọn khi có camera thật |
 | Khuôn mặt | Không thấy đúng một khuôn mặt nhìn thẳng |
-| Người thật (liveness) | Tự chạy khi camera mở và thấy đúng một khuôn mặt (chạy lại khi đổi camera); không có nút bỏ qua, trượt thì bấm "Thử lại". Khi bật xác thực danh tính, nút Bắt đầu khoá tới khi đạt và máy chủ cũng từ chối precheck thiếu `liveness: ok` |
+| Người thật (liveness) | Tự chạy khi vào bước "Xác minh người thật" và thấy đúng một khuôn mặt (chạy lại khi đổi camera); trượt thì bấm "Thử lại". Chớp màu: mỗi màu đo 650 ms, đạt khi ≥ 2/4 màu làm kênh màu tương ứng trên mặt tăng ≥ 1,2 mức (0–255) so với lúc chưa nháy; thử 2 lần. Chớp màu không đạt (màn hình tối, đèn mạnh) không tự chặn mà ghi `flash: weak` vào precheck cho giám thị; chớp mắt + quay đầu vẫn bắt buộc. Khi bật xác thực danh tính, nút Bắt đầu khoá tới khi đạt và máy chủ cũng từ chối precheck thiếu `liveness: ok` |
 | Khuôn mặt đăng ký | Chưa có ảnh tham chiếu (khi bật xác thực danh tính) |
 | Camera phụ | Chưa kết nối điện thoại hoặc sai góc đặt (khi bắt buộc) |
 | Micro, chia sẻ màn hình | Khi kỳ thi bắt buộc |
@@ -235,7 +243,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Hành vi | Điều kiện | Vi phạm |
 |---|---|---|
 | Rời khỏi camera | Không thấy mặt 5 s | `NO_FACE_DETECTED` (MEDIUM) |
-| Có người khác | Hơn 1 khuôn mặt trong 2 s | `MULTIPLE_PEOPLE` (HIGH) |
+| Có người khác | Khi bật nhận diện vật cấm: agent AI đếm người bằng YOLO (`person`, cả dáng người) trên camera chính, ≥ 2 người ở 2/3 khung; che mặt hay quay lưng vẫn bị đếm. Không bật nhận diện vật cấm thì dùng số khuôn mặt MediaPipe (hơn 1 mặt trong 2 s) | `MULTIPLE_PEOPLE` (HIGH) |
 | Quay đầu đi chỗ khác | Lệch > 25° ngang hoặc > 20° dọc trong 6 s | `LOOKING_AWAY` (LOW) |
 | Liếc mắt | Đầu thẳng nhưng mắt lệch (blendshape > 0,45) trong 4 s | `GAZE_AWAY` (LOW) |
 | Ngồi quá xa | Mặt chiếm < 14% khung hình trong 8 s | `FACE_TOO_FAR` (LOW) |
@@ -244,7 +252,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Đổi sang camera khác | `deviceId` khác camera đã kiểm tra ở precheck | `CAMERA_TAMPERED` |
 | Dùng camera ảo (OBS Virtual Camera, ManyCam, DroidCam, NVIDIA Broadcast, v4l2loopback…) | Tên **camera đang dùng** khớp danh sách khoảng 30 phần mềm camera ảo. Camera ảo chỉ cài trên máy được lưu ở `exam_prechecks.env.virtual_cameras` cho giám thị, không chặn | Chặn ở phòng chờ và precheck (`block_virtual_camera`); giữa giờ bật lại camera mà ra camera ảo → `VIRTUAL_CAMERA`, vẫn che bài |
 | Dừng chia sẻ màn hình | Track màn hình dừng | Che bài + `SCREEN_SHARE_STOPPED` |
-| Nói chuyện | YAMNet (MediaPipe Audio) trên máy: điểm "giọng nói" ≥ 0,5 ở 3/5 cửa sổ ~1 s; âm thanh không rời máy | `SPEECH_DETECTED` (khi bật micro) |
+| Nói chuyện | YAMNet (MediaPipe Audio) trên máy: điểm "giọng nói" ≥ 0,5 ở 3/5 cửa sổ ~1 s. Việc nhận biết chạy trên máy; âm thanh chỉ được ghi khi bật `record_audio` | `SPEECH_DETECTED` (khi bật micro) |
 | Người khác thi hộ | Agent AI so khuôn mặt với ảnh đăng ký và mọi góc của bộ đăng ký bằng điện thoại, lấy góc giống nhất: lệch ở 3/5 khung hình (cosine < 0,35; mặc định, chỉnh ở §16.7) | `FACE_MISMATCH` (cần bật xác thực danh tính) |
 | Điện thoại, sách, laptop khác trong khung hình | Agent AI phát hiện vật thể: cùng một vật xuất hiện 2/3 khung | `PROHIBITED_DEVICE` (CRITICAL) |
 | Để vật cấm trong khung hình (camera chính hoặc camera phụ) | Khi `ai_object_lock` bật (mặc định khi có nhận diện vật cấm): agent báo `POST /api/internal/v1/agent/attempts/{id}/object-lock` khi vật xuất hiện (2/3 khung) và khi vật biến mất (3 khung liền không thấy, hoặc 5 s); core gửi lệnh `AI_LOCK` / `AI_UNLOCK`. App che bài bằng lớp đặc, đồng hồ vẫn chạy, không nhập được; agent gửi lại `AI_LOCK` mỗi 15 s, quá 45 s không nhận thì app tự mở. Giám thị thấy "Đang khoá: phát hiện vật cấm" trên ô thí sinh (`device_info.ai_lock`) | Che bài, không thêm vi phạm (vẫn một `PROHIBITED_DEVICE` mỗi lượt) |
@@ -254,7 +262,7 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Hành vi | Cách xử lý | Vi phạm |
 |---|---|---|
 | Không kết nối camera phụ | Chế độ `required` khoá nút Bắt đầu | Không vào được |
-| Đặt sai góc | Kiểm tra lúc vào: ảnh không được dọc, không tối/che; AI phải thấy người **và** laptop | Không vào được |
+| Đặt sai góc | Ở phòng chờ, điện thoại tự gửi ảnh đang phát mỗi 5 s lên `POST /api/v1/public/mobile-camera/{token}/verify`: ảnh không được dọc, không tối/che; AI phải thấy người **và** laptop, tâm hai khung cách nhau ≥ 12% bề ngang (người một bên, laptop một bên). Kết quả hiện ngay trên điện thoại (khung "Bạn"/"Laptop" vẽ lên hình) và máy tính đọc kết quả mới nhất mỗi 4 s qua `GET /student/exams/{id}/mobile-camera` (`layout`). Sau 12 s không có kết quả từ điện thoại thì máy tính tự kiểm tra bằng khung hình nó nhận được | Không vào được |
 | Ngắt điện thoại giữa giờ | Mất track LiveKit | `PHONE_DISCONNECTED` (HIGH, che bài) |
 | Tắt màn hình, chuyển app trên điện thoại | Trang mất hiển thị | `PHONE_SCREEN_OFF` (HIGH) |
 | Đổi sang camera trước | Chặn đổi camera khi đang thi | `CAMERA_TAMPERED` |
@@ -265,6 +273,8 @@ MediaPipe FaceLandmarker chạy ngay trên máy thí sinh, 15 khung/s với GPU,
 | Không chịu nhìn camera phụ khi được yêu cầu | Kiểm tra ngẫu nhiên: lần đầu sau 6–14 phút, sau đó mỗi 8–18 phút; nhìn camera phụ 10 s, dưới 40% khung đạt là trượt | `SPOT_CHECK_FAILED` |
 
 Điện thoại có nút **Chống chói** (phủ đen, camera vẫn chạy) và Wake Lock để màn hình không tự tắt.
+
+Hình xem trước trên điện thoại là luồng camera gốc nên luôn đúng chiều với người cầm máy (kể cả khi khoá xoay dọc mà đặt máy nằm ngang). Hình gửi đi được xoay thẳng theo trọng lực (`upright-camera.ts`); lưới và khung gợi ý được vẽ theo hình gửi đi rồi xoay ngược lại cho khớp hình xem trước.
 
 ### 5.5 Mạng và thời gian
 
@@ -389,7 +399,8 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC. Riêng vật cấm, 
   - **Máy chủ** nhận 5–12 ảnh trong một request (`frames[]` + `meta` là tư thế từng ảnh). Mỗi ảnh qua `/v1/embed` của dịch vụ khuôn mặt: đúng một mặt, điểm ≥ 0,7. Ảnh không đạt bị loại và trả về số thứ tự để điện thoại chụp lại; cần ít nhất 5 ảnh đạt và ít nhất một ảnh nhìn thẳng. Ảnh nhìn thẳng có |yaw|+|pitch| nhỏ nhất trở thành ảnh tham chiếu `faces/{id}.jpg` (mọi chỗ đọc ảnh cũ vẫn dùng được). Cả bộ lưu ở `faces/{id}/{n}.jpg` và `faces/{id}/set.json` (tư thế, ảnh tham chiếu, embedding đã chuẩn hoá từng ảnh), đĩa `local` riêng tư. Dịch vụ khuôn mặt không phản hồi thì trả 503 và không lưu gì.
   - Đăng ký xong ảnh bị khoá. Đổi ảnh phải gửi yêu cầu để giảng viên duyệt. Giảng viên tải ảnh lên thay hoặc xoá thì bộ nhiều góc bị xoá theo.
   - `/admin/faces` → xem ảnh: ảnh tham chiếu và lưới các góc (viền cam là ảnh tham chiếu), qua `GET /admin/users/{id}/face-images` và `/face-images/{n}`.
-- **Âm thanh:** phân tích ngay trên máy, không gửi đi.
+- **Âm thanh:** tiếng nói được nhận biết ngay trên máy. Khi kỳ thi bật `record_audio` (mặc định bật cùng "Bật micro"), micro được phát lên LiveKit (`Track.Source.Microphone`) và dịch vụ record ghi riêng thành `recordings/{exam}/{attempt}/audio-*.ogg` (Track Egress, Opus không mã hoá lại). Trang xem lại phát âm thanh này đồng bộ với video; clip vi phạm của camera cũng mang tiếng.
+- **Dữ liệu hành vi (phân tích bất thường):** mỗi lô keylog (~15 s) gửi kèm số liệu: chú ý trung bình, số mặt lớn nhất, giây không thấy mặt, giây nhìn đi chỗ khác, số lần và số giây rời cửa sổ, nhịp gõ (trung bình và độ lệch khoảng cách giữa hai phím, ms). Khi lượt thi kết thúc, `BehaviourSamples::build` gộp thành một dòng mỗi phút trong `attempt_behaviour_samples` (phím, phím giả lập, dán, nhấp chuột, nhịp gõ, chú ý, mặt, rời cửa sổ, CPU/RAM, số vi phạm theo loại và nhãn của giám thị: `confirmed` / `false_positive` / chưa duyệt). Lệnh `behaviour:collect` chạy mỗi giờ để thêm sự kiện đến muộn và quyết định duyệt mới. `php artisan behaviour:export [--exam=] [--since=] [--labelled]` xuất CSV vào `storage/app/private/exports/`: thí sinh và lượt thi được thay bằng mã HMAC (khoá `APP_KEY`), không có tên, email, mã số, nội dung, ảnh hay âm thanh.
 - **Video:** chỉ giám thị của trường xem được; có thể mã hoá sau thi; có thể đặt thời hạn lưu (`RECORD_RETENTION_DAYS`).
 - **Mã thiết bị:** chỉ gửi bản băm có salt của machine id.
 - **Khoá API AI của trường:** mã hoá trên máy chủ, giao diện chỉ hiện 4 ký tự cuối.
@@ -551,10 +562,13 @@ Không. Mọi phát hiện của AI (khuôn mặt, ánh mắt, vật cấm, ti�
 Kỳ thi lập trình có thể cho dùng Visual Studio hoặc VS Code (`allowed_apps`). Cửa sổ thi không thể vừa luôn nằm trên cùng vừa cho mở IDE. Thay vào đó, mọi app ngoài danh sách được phép đều bị ghi `APP_NOT_ALLOWED`.
 
 **H: Phát hiện nói chuyện có gửi âm thanh lên máy chủ không?**
-Không. YAMNet chạy ngay trên máy thí sinh; chỉ kết quả "có tiếng nói" được gửi đi.
+Việc phát hiện thì không: YAMNet chạy ngay trên máy thí sinh, chỉ kết quả "có tiếng nói" được gửi đi. Riêng khi kỳ thi bật "Ghi âm micro cùng video" thì âm thanh micro được ghi cùng bản ghi phiên thi (phòng chờ báo trước cho thí sinh).
 
 **H: Clip vi phạm dài bao lâu?**
 10–15 s: tối thiểu 4 s trước và 5 s sau thời điểm vi phạm. Hai clip cách nhau ít nhất 15 s. Giám thị có thể tự cắt đoạn tới 120 s từ bản ghi đầy đủ.
+
+**H: Quay clip vi phạm có làm máy thí sinh chậm không?**
+Mỗi nguồn dùng hai bộ ghi luân phiên (đoạn 10 s, lệch nhau 5 s) trên bản sao đã thu nhỏ: camera 640×360 ở 10 khung/s, màn hình 1280×720 ở 5 khung/s, VP8, nên tốn ít hơn nhiều so với luồng phát trực tiếp (chưa có số đo chuẩn trên nhiều cấu hình máy). Khi CPU ≥ 85% trong 3 lần đo liên tiếp (mỗi 5 s), các bộ ghi đang chạy tự dừng và không quay clip mới cho tới khi CPU < 65% trong 3 lần đo; clip đang giữ dở vẫn được hoàn tất. Bản ghi đầy đủ phía máy chủ (Track Egress, không tốn CPU của thí sinh) vẫn có đoạn đó.
 
 **H: Giám thị có thấy màn hình thí sinh không?**
 Có, nếu kỳ thi bắt buộc chia sẻ màn hình. Màn giám sát hiện camera hoặc màn hình; trang phiên thi phát đồng bộ camera, màn hình và camera điện thoại.

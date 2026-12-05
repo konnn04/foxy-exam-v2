@@ -194,5 +194,10 @@
   "main.toSignIn": "Về màn hình đăng nhập",
   "notice.absent": "Bạn mất kết nối quá 5 phút nên bị tính vắng thi; bài làm hiện có đã được nộp.",
   "notice.force_ended": "Giám thị đã đình chỉ phiên thi của bạn.",
-  "notice.ended": "Phiên thi đã kết thúc."
+  "notice.ended": "Phiên thi đã kết thúc.",
+  "main.state.inProgress": "Đang thi",
+  "main.state.open": "Sẵn sàng",
+  "main.state.missed": "Quá hạn",
+  "main.state.score": "{n} điểm",
+  "main.state.submitted": "Đã nộp"
 }

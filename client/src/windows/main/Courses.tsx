@@ -69,7 +69,7 @@ export default function Courses(props: PageProps) {
     <div className="space-y-4 px-6 py-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold text-fg">{t("main.courses.myCourses")}</h2>
+          <h2 className="text-xl font-semibold text-fg">{t("main.courses.title")}</h2>
           <p className="mt-0.5 text-xs text-muted">
             {t("main.courses.summary", { courses: data.courses.length, exams: data.exams.length })}
           </p>

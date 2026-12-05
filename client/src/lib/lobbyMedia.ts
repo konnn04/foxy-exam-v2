@@ -9,9 +9,11 @@ interface LobbyMedia {
   screen: MediaStream | null;
   /** the phone camera, watched through LiveKit (set by the exam runtime, never captured locally) */
   phone: MediaStream | null;
+  /** the microphone published during the exam when the exam records audio */
+  mic: MediaStream | null;
 }
 
-let media: LobbyMedia = { camera: null, screen: null, phone: null };
+let media: LobbyMedia = { camera: null, screen: null, phone: null, mic: null };
 
 export const getLobbyMedia = (): LobbyMedia => media;
 
@@ -22,7 +24,8 @@ export function setLobbyMedia(patch: Partial<LobbyMedia>) {
 export function releaseLobbyMedia() {
   stopStream(media.camera);
   stopStream(media.screen);
-  media = { camera: null, screen: null, phone: null };
+  stopStream(media.mic);
+  media = { camera: null, screen: null, phone: null, mic: null };
 }
 
 /** Pending exam picked in the dashboard: the attempt is created only AFTER the lobby, so setup time is not exam time. */

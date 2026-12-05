@@ -20,6 +20,7 @@ import { dialog, errorText, toast } from "../lib/dialog";
 import { diag } from "../lib/diag";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { translate as t, useI18n } from "../lib/i18n";
+import { FLASH_CSS, runFlashCheck, type FlashColour } from "../lib/flashCheck";
 
 type Level = "idle" | "checking" | "ok" | "warn" | "fail";
 
@@ -70,6 +71,12 @@ export default function ExamLobby({
   const [cameraId, setCameraId] = useState<string>(() => getPreferredCamera() ?? "");
   const face = useRef<FaceMonitor | null>(null);
   const liveFeed = useRef<((r: FrameReading) => void) | null>(null);
+  const [active, setActive] = useState<StepId>("system");
+  /** the exam checks identity and no face was on file when the lobby opened: enrolment is the first step */
+  const [needEnroll, setNeedEnroll] = useState(false);
+  const [flash, setFlash] = useState<FlashColour | null>(null);
+  const flashResult = useRef<"ok" | "weak" | "none">("none");
+  const livenessRun = useRef(0);
 
   const set = useCallback((id: Check["id"], patch: Partial<Check>) => setChecks((c) => ({ ...c, [id]: { ...c[id], ...patch } })), []);
 
@@ -161,12 +168,28 @@ export default function ExamLobby({
     [set, stopFace],
   );
 
-  /** Liveness: blink twice and turn the head (random order, 10 s per step). Required when the exam checks identity. */
-  const startLiveness = useCallback(() => {
-    const challenge = new LivenessChallenge();
+  /**
+   * Liveness: the screen flashes four colours that must tint the face (a recorded video or a virtual camera does not
+   * follow the screen), then blink twice and turn the head (random order, 10 s per step). Required when the exam checks identity.
+   */
+  const startLiveness = useCallback(async () => {
+    const run = ++livenessRun.current;
     const required = Boolean(cfg?.ai_identity);
-    let lastText = "";
     const show = (detail: string, level: Level = "checking") => set("liveness", { level, detail, required });
+    liveFeed.current = null;
+    show(t("lobby.liveness.flash"));
+    const v = video.current;
+    let flashOk = false;
+    for (let i = 0; i < 2 && !flashOk && v; i++) {
+      const r = await runFlashCheck(v, setFlash);
+      if (run !== livenessRun.current) return;
+      flashOk = r.passed;
+      diag(`lobby: flash liveness try ${i + 1}: ${r.hits}/4 ${JSON.stringify(r.shifts)}`);
+    }
+    // a dim screen or a strong lamp can hide the tint: the blink / head-turn check still decides
+    flashResult.current = flashOk ? "ok" : "weak";
+    const challenge = new LivenessChallenge();
+    let lastText = "";
     show(t("lobby.liveness.step", { n: 1, text: livenessText(challenge.steps[0]) }));
     liveFeed.current = (r) => {
       const st = challenge.update(r, performance.now() / 1000);
@@ -239,10 +262,10 @@ export default function ExamLobby({
     [attachPreview, cameraId, cfg?.ai_identity, cfg?.block_virtual_camera, set, stopFace, watchFace],
   );
 
-  // liveness runs by itself once the camera works and one face is in view; a camera switch resets it to idle and it runs again
+  // liveness runs by itself on its step once one face is in view; a camera switch resets it to idle and it runs again
   useEffect(() => {
-    if (wantCamera && checks.camera.level === "ok" && checks.face.level === "ok" && checks.liveness.level === "idle") startLiveness();
-  }, [wantCamera, checks.camera.level, checks.face.level, checks.liveness.level, startLiveness]);
+    if (active === "identity" && wantCamera && checks.camera.level === "ok" && checks.face.level === "ok" && checks.liveness.level === "idle") void startLiveness();
+  }, [active, wantCamera, checks.camera.level, checks.face.level, checks.liveness.level, startLiveness]);
 
   const runMic = useCallback(
     async (required: boolean) => {
@@ -441,6 +464,10 @@ export default function ExamLobby({
       try {
         const st = (await getFaceStatus()).data;
         set("enroll", st.enrolled ? { level: "ok", detail: t("lobby.enroll.have"), required: true } : { level: "fail", detail: t("lobby.enroll.missing"), required: true });
+        if (!st.enrolled) {
+          setNeedEnroll(true);
+          setActive("enroll");
+        }
       } catch {
         set("enroll", { level: "fail", detail: t("lobby.enroll.statusFail"), required: true });
       }
@@ -472,7 +499,7 @@ export default function ExamLobby({
       document.removeEventListener("visibilitychange", onHide);
       void closing.then((off) => off());
       stopMeter.current?.();
-      stopStream(micStream.current); // the lobby mic is only a test; the exam does not record audio
+      stopStream(micStream.current); // the lobby mic is only a test; the exam opens its own when it records audio
       if (!startedRef.current) releaseLobbyMedia();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -500,10 +527,10 @@ export default function ExamLobby({
     }
   }, [wantPhone, phone, detail]);
 
-  // a phone that just connected gets its placement checked after a moment (time to put it down)
+  // the phone reports its own placement within seconds; this computer checks by itself only when no result came
   useEffect(() => {
     if (phone.link !== "connected" || phone.layout !== "unknown") return;
-    const t = window.setTimeout(() => void phone.checkLayout(), 3000);
+    const t = window.setTimeout(() => void phone.checkLayout(), 12_000);
     return () => window.clearTimeout(t);
   }, [phone.link, phone.layout, phone.checkLayout]);
 
@@ -606,7 +633,7 @@ export default function ExamLobby({
       // the server checks the lobby again and signs this entry (single use, this machine only)
       const env = envRef.current ?? (await envCheck());
       const snap = snapRef.current;
-      const levels = Object.fromEntries(ORDER.map((id) => [id, checks[id].level]));
+      const levels = { ...Object.fromEntries(ORDER.map((id) => [id, checks[id].level])), flash: flashResult.current };
       let token: string;
       try {
         token = (
@@ -670,263 +697,409 @@ export default function ExamLobby({
 
   const isResuming = Boolean(pending.resuming || detail?.latest_attempt?.status === "IN_PROGRESS");
 
+  // ---------------------------------------------------------------- the steps, in the order the candidate does them
+  const agg = (ids: Check["id"][]): Level => {
+    const cs = ids.map((id) => checks[id]);
+    if (cs.some((c) => c.level === "checking")) return "checking";
+    if (cs.some((c) => c.level === "fail")) return "fail";
+    if (cs.some((c) => c.level === "idle")) return "idle";
+    return cs.some((c) => c.level === "warn") ? "warn" : "ok";
+  };
+  const stepList: Step[] = [
+    ...(needEnroll ? [{ id: "enroll" as const, level: checks.enroll.level, required: true, icon: QrCode }] : []),
+    { id: "system" as const, level: agg(["network", "exam", "display", "env", "apps"]), required: true, icon: ShieldAlert },
+    ...(wantCamera ? [{ id: "camera" as const, level: agg(["camera", "face"]), required: needCamera, icon: Camera }] : []),
+    ...(wantCamera ? [{ id: "identity" as const, level: checks.liveness.level, required: wantIdentity && needCamera, icon: ScanFace }] : []),
+    ...(wantMic ? [{ id: "mic" as const, level: checks.mic.level, required: needMic, icon: Mic }] : []),
+    ...(wantScreen ? [{ id: "screen" as const, level: checks.screen.level, required: needScreen, icon: MonitorUp }] : []),
+    ...(wantPhone ? [{ id: "phone" as const, level: checks.phone.level, required: needPhone, icon: Smartphone }] : []),
+  ];
+  const done = (s: Step) => s.level === "ok" || s.level === "warn";
+  const firstBlocking = stepList.findIndex((s) => s.required && !done(s));
+  const reachable = (i: number) => firstBlocking === -1 || i <= firstBlocking;
+  const current = stepList.find((s) => s.id === active) ?? stepList[0];
+  const at = stepList.indexOf(current);
+  const next = stepList[at + 1];
+  const allDone = stepList.every((s) => done(s) || !s.required);
+
+  // a step that just passed moves the candidate on by itself
+  const wasDone = useRef<Record<string, boolean>>({});
+  useEffect(() => {
+    const now = done(current);
+    const before = wasDone.current[current.id];
+    wasDone.current[current.id] = now;
+    if (!now || before !== false || !next) return;
+    const timer = window.setTimeout(() => setActive(next.id), 900);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current.id, current.level, next?.id]);
+
+  // entering a step opens what it needs (the candidate moved there on purpose)
+  useEffect(() => {
+    if (current.id === "camera" && checks.camera.level === "idle" && !bypass("camera")) void runCamera(needCamera);
+    if (current.id === "mic" && checks.mic.level === "idle") void runMic(needMic);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current.id]);
+
+  const preview = current.id === "camera" || current.id === "identity";
+
   return (
     <div className="flex h-screen flex-col bg-app text-fg">
       <div className={cx("flex h-7 shrink-0 items-center gap-2 px-4 text-[11px]", isResuming ? "bg-danger-soft text-danger font-medium" : "bg-surface-3 text-muted")}>
         <ShieldAlert size={12} />
-        {isResuming
-          ? t("lobby.title.resumeBar")
-          : t("lobby.title.bar")}
+        {isResuming ? t("lobby.title.resumeBar") : t("lobby.title.bar")}
         {IS_DEV && <span className="ml-auto font-mono text-warning">DEV</span>}
       </div>
 
-      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 gap-6 overflow-y-auto p-6">
-        <section className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold">{pending.title}</h1>
-            {isResuming && <Badge tone="danger">{t("lobby.badge.resuming")}</Badge>}
+      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 gap-6 overflow-hidden p-6">
+        {/* the steps */}
+        <nav aria-label={t("lobby.steps")} className="flex w-[230px] shrink-0 flex-col gap-3 overflow-y-auto">
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="truncate text-base font-semibold" title={pending.title}>
+                {pending.title}
+              </h1>
+              {isResuming && <Badge tone="danger">{t("lobby.badge.resuming")}</Badge>}
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted">
+              {pending.code}
+              {detail ? ` · ${t("lobby.minutes", { n: detail.duration_minutes })}` : ""}
+            </p>
           </div>
-          <p className="mt-0.5 text-xs text-muted">
-            {pending.code}
-            {detail ? ` · ${detail.course?.name ?? ""} · ${t("lobby.minutes", { n: detail.duration_minutes })}` : ""}
-          </p>
-          {detail?.description && <p className="mt-3 whitespace-pre-wrap rounded-lg border border-line bg-surface p-3 text-xs text-muted">{detail.description}</p>}
+          <ol className="flex flex-col gap-1">
+            {stepList.map((s, i) => {
+              const Icon = s.icon;
+              const on = s.id === current.id;
+              const open = reachable(i);
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    disabled={!open}
+                    title={open ? undefined : t("lobby.step.locked")}
+                    onClick={() => setActive(s.id)}
+                    aria-current={on ? "step" : undefined}
+                    className={cx(
+                      "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors",
+                      on ? "border-accent bg-surface" : "border-transparent hover:bg-surface",
+                      !open && "cursor-not-allowed opacity-45",
+                    )}
+                  >
+                    <span
+                      className={cx(
+                        "grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold",
+                        done(s) ? "bg-success text-white" : s.level === "fail" ? "bg-danger text-white" : on ? "bg-accent text-white" : "bg-surface-3 text-muted",
+                      )}
+                    >
+                      {s.level === "checking" ? <Loader2 size={12} className="animate-spin" /> : done(s) ? <Check size={12} /> : s.level === "fail" ? <X size={12} /> : i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <Icon size={12} className="shrink-0 text-muted" />
+                        <span className="truncate">{t(`lobby.step.${s.id}`)}</span>
+                      </span>
+                      {!s.required && <span className="text-[10px] text-subtle">{t("lobby.optional")}</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <ul className="mt-auto space-y-1 rounded-xl border border-line bg-surface p-3 text-[11px] leading-relaxed text-muted">
+            {wantCamera && <li>{t("lobby.tip.light")}</li>}
+            <li>{t("lobby.tip.apps")}</li>
+            {cfg?.allow_multi_monitor === false && <li>{t("lobby.tip.display")}</li>}
+            <li>{t("lobby.tip.focus")}</li>
+          </ul>
+        </nav>
 
-          <h2 className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t("lobby.section.devices")}</h2>
-          <ul className="space-y-1.5">
-            <Row c={checks.network} icon={<Wifi size={14} />} />
-            <Row c={checks.exam} icon={<ShieldAlert size={14} />} />
-            <Row c={checks.display} icon={<Monitor size={14} />} />
-            <Row c={checks.env} icon={<HardDrive size={14} />} />
-            <Row
-              c={checks.apps}
-              icon={<Cpu size={14} />}
-              action={
-                badApps.length > 0 && (
-                  <Button size="sm" variant="danger" loading={killing} onClick={() => void killApps(badApps)}>
-                    {t("lobby.apps.killAll")}
-                  </Button>
-                )
-              }
-            />
-            {badApps.length > 1 && (
-              <li className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs">
-                {badApps.map((name) => (
-                  <span key={name} className="flex items-center gap-1.5 rounded-md border border-line bg-surface-2 py-0.5 pl-2 pr-0.5 font-mono text-[11px]">
-                    {name}
-                    <Button size="sm" className="h-6 px-2" disabled={killing} onClick={() => void killApps([name])}>
-                      {t("lobby.apps.killOne")}
-                    </Button>
-                  </span>
-                ))}
-              </li>
-            )}
-            {wantCamera && <Row c={{ ...checks.camera, required: needCamera }} icon={<Camera size={14} />} action={checks.camera.level !== "ok" && checks.camera.level !== "checking" ? <Button size="sm" onClick={() => void runCamera(needCamera)}>{checks.camera.level === "idle" ? t("lobby.cam.on") : t("lobby.retry")}</Button> : undefined} />}
-            {wantCamera && cameras.length > 1 && (
-              <li className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs">
-                <Camera size={14} className="text-muted" />
-                <span className="text-muted">{t("lobby.cam.pick")}</span>
-                <select
-                  value={cameraId}
-                  onChange={(e) => {
-                    setCameraId(e.target.value);
-                    void runCamera(needCamera, e.target.value);
-                  }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-surface-2 px-2 text-xs text-fg outline-none"
-                >
-                  {cameras.map((c) => {
-                    const virtual = isVirtualCamera(c.label);
-                    return (
-                      <option key={c.id} value={c.id} disabled={virtual && blockVirtualCamera}>
-                        {virtual ? `${c.label} ${t("lobby.cam.virtualTag")}` : c.label}
-                      </option>
-                    );
-                  })}
-                </select>
-              </li>
-            )}
-            {wantCamera && <Row c={{ ...checks.face, required: needCamera }} icon={<ScanFace size={14} />} />}
-            {wantCamera && (
-              <Row
-                c={{ ...checks.liveness, required: wantIdentity && needCamera }}
-                icon={<ScanFace size={14} />}
-                action={
-                  checks.liveness.level === "fail" ? (
-                    <Button size="sm" disabled={checks.face.level !== "ok"} onClick={startLiveness}>
-                      {t("lobby.retry")}
-                    </Button>
-                  ) : undefined
-                }
-              />
-            )}
-            {wantIdentity && (
-              <Row
-                c={{ ...checks.enroll, required: true }}
-                icon={<ScanFace size={14} />}
-                action={
-                  checks.enroll.level !== "ok" ? (
-                    faceQr ? undefined : (
-                      <Button size="sm" icon={<Smartphone size={12} />} onClick={() => void openPhoneEnroll()}>
-                        {t("lobby.enroll.byPhone")}
+        {/* the current step */}
+        <section className="flex min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <p className="text-[11px] font-medium text-subtle">{t("lobby.stepOf", { n: at + 1, total: stepList.length })}</p>
+            <h2 className="mt-0.5 text-lg font-semibold">{t(`lobby.step.${current.id}`)}</h2>
+            <p className="mt-1 max-w-[62ch] text-xs leading-relaxed text-muted">{t(`lobby.stepDesc.${current.id}`)}</p>
+
+            {/* one camera preview for the camera and identity steps; it stays mounted so the analysis keeps running */}
+            <div className={cx("relative mt-4 w-full max-w-[460px] overflow-hidden rounded-xl border border-line bg-black", !preview && "hidden", flash && "z-50")}>
+              <video ref={video} autoPlay muted playsInline className="aspect-[4/3] w-full object-cover" />
+              <canvas ref={overlay} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden />
+            </div>
+
+            <ul className="mt-4 space-y-1.5">
+              {current.id === "enroll" && (
+                <>
+                  <Row c={{ ...checks.enroll, required: true }} icon={<ScanFace size={14} />} action={checks.enroll.level !== "ok" && !faceQr ? <Button size="sm" icon={<Smartphone size={12} />} onClick={() => void openPhoneEnroll()}>{t("lobby.enroll.byPhone")}</Button> : undefined} />
+                  {faceQr && checks.enroll.level !== "ok" && <EnrollQr qr={faceQr} copied={copied} onCopy={() => void copyFaceLink()} onRenew={() => void openPhoneEnroll()} />}
+                  {!faceQr && faceQrExpired && checks.enroll.level !== "ok" && (
+                    <li className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-muted">
+                      {t("lobby.enroll.expired")}
+                      <Button size="sm" icon={<QrCode size={12} />} onClick={() => void openPhoneEnroll()}>
+                        {t("lobby.newCode")}
+                      </Button>
+                    </li>
+                  )}
+                </>
+              )}
+
+              {current.id === "system" && (
+                <>
+                  {detail?.description && <li className="whitespace-pre-wrap rounded-lg border border-line bg-surface p-3 text-xs text-muted">{detail.description}</li>}
+                  <Row c={checks.network} icon={<Wifi size={14} />} />
+                  <Row c={checks.exam} icon={<ShieldAlert size={14} />} />
+                  <Row c={checks.display} icon={<Monitor size={14} />} />
+                  <Row c={checks.env} icon={<HardDrive size={14} />} />
+                  <Row
+                    c={checks.apps}
+                    icon={<Cpu size={14} />}
+                    action={
+                      badApps.length > 0 && (
+                        <Button size="sm" variant="danger" loading={killing} onClick={() => void killApps(badApps)}>
+                          {t("lobby.apps.killAll")}
+                        </Button>
+                      )
+                    }
+                  />
+                  {badApps.length > 1 && (
+                    <li className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs">
+                      {badApps.map((name) => (
+                        <span key={name} className="flex items-center gap-1.5 rounded-md border border-line bg-surface-2 py-0.5 pl-2 pr-0.5 font-mono text-[11px]">
+                          {name}
+                          <Button size="sm" className="h-6 px-2" disabled={killing} onClick={() => void killApps([name])}>
+                            {t("lobby.apps.killOne")}
+                          </Button>
+                        </span>
+                      ))}
+                    </li>
+                  )}
+                </>
+              )}
+
+              {current.id === "camera" && (
+                <>
+                  <Row c={{ ...checks.camera, required: needCamera }} icon={<Camera size={14} />} action={checks.camera.level !== "ok" && checks.camera.level !== "checking" ? <Button size="sm" onClick={() => void runCamera(needCamera)}>{checks.camera.level === "idle" ? t("lobby.cam.on") : t("lobby.retry")}</Button> : undefined} />
+                  {cameras.length > 1 && (
+                    <li className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs">
+                      <Camera size={14} className="text-muted" />
+                      <span className="text-muted">{t("lobby.cam.pick")}</span>
+                      <select
+                        value={cameraId}
+                        onChange={(e) => {
+                          setCameraId(e.target.value);
+                          void runCamera(needCamera, e.target.value);
+                        }}
+                        className="h-7 min-w-0 flex-1 rounded-md border border-line bg-surface-2 px-2 text-xs text-fg outline-none"
+                      >
+                        {cameras.map((c) => {
+                          const virtual = isVirtualCamera(c.label);
+                          return (
+                            <option key={c.id} value={c.id} disabled={virtual && blockVirtualCamera}>
+                              {virtual ? `${c.label} ${t("lobby.cam.virtualTag")}` : c.label}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </li>
+                  )}
+                  <Row c={{ ...checks.face, required: needCamera }} icon={<ScanFace size={14} />} />
+                </>
+              )}
+
+              {current.id === "identity" && (
+                <>
+                  <Row
+                    c={{ ...checks.liveness, required: wantIdentity && needCamera }}
+                    icon={<ScanFace size={14} />}
+                    action={
+                      checks.liveness.level === "fail" || checks.liveness.level === "idle" ? (
+                        <Button size="sm" disabled={checks.face.level !== "ok" || !!flash} onClick={() => void startLiveness()}>
+                          {checks.liveness.level === "idle" ? t("lobby.liveness.start") : t("lobby.retry")}
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                  {wantIdentity && checks.enroll.level === "ok" && (
+                    <Row
+                      c={{ ...checks.enroll, required: true }}
+                      icon={<ScanFace size={14} />}
+                      action={
+                        <Button size="sm" onClick={() => setChangeOpen((o) => !o)}>
+                          {t("lobby.enroll.change")}
+                        </Button>
+                      }
+                    />
+                  )}
+                  {wantIdentity && changeState && <li className="rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-muted">{changeState}</li>}
+                  {wantIdentity && changeOpen && checks.enroll.level === "ok" && (
+                    <li className="space-y-2 rounded-lg border border-line bg-surface p-3">
+                      <p className="text-xs font-medium text-fg">{t("lobby.change.reasonTitle")}</p>
+                      <textarea
+                        value={changeReason}
+                        maxLength={500}
+                        onChange={(e) => setChangeReason(e.target.value)}
+                        className="h-16 w-full rounded-md border border-line bg-surface-2 p-2 text-xs text-fg outline-none"
+                        placeholder={t("lobby.change.placeholder")}
+                      />
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="primary" disabled={changeReason.trim().length < 5} onClick={() => void sendChange()}>
+                          {t("lobby.change.send")}
+                        </Button>
+                        <Button size="sm" onClick={() => setChangeOpen(false)}>
+                          {t("lobby.cancel")}
+                        </Button>
+                      </div>
+                    </li>
+                  )}
+                </>
+              )}
+
+              {current.id === "mic" && (
+                <>
+                  <Row c={{ ...checks.mic, required: needMic }} icon={<Mic size={14} />} action={checks.mic.level !== "ok" && checks.mic.level !== "checking" ? <Button size="sm" onClick={() => void runMic(needMic)}>{checks.mic.level === "idle" ? t("lobby.mic.test") : t("lobby.retry")}</Button> : undefined} />
+                  <li className="rounded-lg border border-line bg-surface p-3">
+                    <p className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted">
+                      <Mic size={12} /> {t("lobby.mic.level")}
+                    </p>
+                    <div className="h-2 overflow-hidden rounded-full bg-surface-3">
+                      <div className="h-full rounded-full bg-success transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
+                    </div>
+                  </li>
+                  <li className="rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-muted">{cfg?.record_audio ? t("lobby.mic.recorded") : t("lobby.mic.notRecorded")}</li>
+                </>
+              )}
+
+              {current.id === "screen" && (
+                <Row
+                  c={{ ...checks.screen, required: needScreen }}
+                  icon={<MonitorUp size={14} />}
+                  action={
+                    !bypass("screen") && (
+                      <Button size="sm" loading={screenBusy} onClick={() => void shareScreen()}>
+                        {t("lobby.screen.share")}
                       </Button>
                     )
-                  ) : (
-                    <Button size="sm" onClick={() => setChangeOpen((o) => !o)}>
-                      {t("lobby.enroll.change")}
-                    </Button>
-                  )
-                }
-              />
-            )}
-            {wantIdentity && faceQr && checks.enroll.level !== "ok" && (
-              <li className="flex items-center gap-4 rounded-lg border border-line bg-surface p-3">
-                <img src={faceQr.image} alt={t("lobby.enroll.qrAlt")} className="h-[132px] w-[132px] shrink-0 rounded-md bg-white p-1" />
-                <div className="min-w-0 space-y-1 text-[11px] leading-relaxed text-muted">
-                  <p className="text-xs font-medium text-fg">{t("lobby.enroll.qrTitle")}</p>
-                  <p>{t("lobby.enroll.qrHelp")}</p>
-                  <p className="flex items-center gap-1.5 text-fg">
-                    <Loader2 size={11} className="animate-spin" /> {t("lobby.enroll.waiting")}
-                  </p>
-                  <p className="truncate font-mono text-[10px] text-subtle" title={faceQr.url}>
-                    {faceQr.url}
-                  </p>
-                  <span className="flex gap-3">
-                    <button type="button" className="text-accent hover:underline" onClick={() => void copyFaceLink()}>
-                      {copied ? t("lobby.enroll.copied") : t("lobby.enroll.copy")}
-                    </button>
-                    <button type="button" className="text-accent hover:underline" onClick={() => void openPhoneEnroll()}>
-                      {t("lobby.newCode")}
-                    </button>
-                  </span>
-                </div>
-              </li>
-            )}
-            {wantIdentity && !faceQr && faceQrExpired && checks.enroll.level !== "ok" && (
-              <li className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-muted">
-                {t("lobby.enroll.expired")}
-                <Button size="sm" icon={<QrCode size={12} />} onClick={() => void openPhoneEnroll()}>
-                  {t("lobby.newCode")}
-                </Button>
-              </li>
-            )}
-            {wantIdentity && changeState && <li className="rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-muted">{changeState}</li>}
-            {wantIdentity && changeOpen && checks.enroll.level === "ok" && (
-              <li className="space-y-2 rounded-lg border border-line bg-surface p-3">
-                <p className="text-xs font-medium text-fg">{t("lobby.change.reasonTitle")}</p>
-                <textarea
-                  value={changeReason}
-                  maxLength={500}
-                  onChange={(e) => setChangeReason(e.target.value)}
-                  className="h-16 w-full rounded-md border border-line bg-surface-2 p-2 text-xs text-fg outline-none"
-                  placeholder={t("lobby.change.placeholder")}
+                  }
                 />
-                <div className="flex gap-2">
-                  <Button size="sm" variant="primary" disabled={changeReason.trim().length < 5} onClick={() => void sendChange()}>
-                    {t("lobby.change.send")}
-                  </Button>
-                  <Button size="sm" onClick={() => setChangeOpen(false)}>
-                    {t("lobby.cancel")}
-                  </Button>
-                </div>
-              </li>
-            )}
-            {wantPhone && (
-              <Row
-                c={{ ...checks.phone, required: needPhone }}
-                icon={<Smartphone size={14} />}
-                action={
-                  phone.link === "idle" || phone.link === "error" ? (
-                    <Button size="sm" icon={<QrCode size={12} />} onClick={() => void phone.connect(true)}>
-                      {t("lobby.phone.qr")}
-                    </Button>
-                  ) : phone.link === "connected" ? (
-                    <span className="flex gap-1.5">
-                      <Button size="sm" loading={phone.layout === "checking"} onClick={() => void phone.checkLayout()}>
-                        {t("lobby.phone.checkLayout")}
-                      </Button>
-                      <Button size="sm" icon={<QrCode size={12} />} onClick={() => void phone.connect(true)}>
-                        {t("lobby.phone.change")}
-                      </Button>
-                    </span>
-                  ) : undefined
-                }
-              />
-            )}
-            {wantPhone && phone.qr && phone.link !== "connected" && (
-              <li className="flex items-center gap-4 rounded-lg border border-line bg-surface p-3">
-                <img src={phone.qr} alt={t("lobby.phone.qrAlt")} className="h-[132px] w-[132px] shrink-0 rounded-md bg-white p-1" />
-                <div className="min-w-0 space-y-1 text-[11px] leading-relaxed text-muted">
-                  <p className="text-xs font-medium text-fg">{t("lobby.enroll.qrTitle")}</p>
-                  <p>{t("lobby.phone.step1")}</p>
-                  <p>{t("lobby.phone.step2")}</p>
-                  <p>{t("lobby.phone.step3")}</p>
-                  <button type="button" className="text-accent hover:underline" onClick={() => void phone.connect(true)}>
-                    {t("lobby.newCode")}
-                  </button>
-                </div>
-              </li>
-            )}
-            {wantMic && <Row c={{ ...checks.mic, required: needMic }} icon={<Mic size={14} />} action={checks.mic.level !== "ok" && checks.mic.level !== "checking" ? <Button size="sm" onClick={() => void runMic(needMic)}>{checks.mic.level === "idle" ? t("lobby.mic.test") : t("lobby.retry")}</Button> : undefined} />}
-            {wantScreen && <Row
-              c={{ ...checks.screen, required: needScreen }}
-              icon={<MonitorUp size={14} />}
-              action={
-                !bypass("screen") && (
-                  <Button size="sm" loading={screenBusy} onClick={() => void shareScreen()}>
-                    {t("lobby.screen.share")}
-                  </Button>
-                )
-              }
-            />}
-          </ul>
+              )}
 
-          <div className="mt-5 flex items-center gap-2">
-            <Button icon={<RefreshCw size={13} />} onClick={() => void runAll()} disabled={checking || starting}>
-              {t("lobby.recheck")}
-            </Button>
+              {current.id === "phone" && (
+                <>
+                  <Row
+                    c={{ ...checks.phone, required: needPhone }}
+                    icon={<Smartphone size={14} />}
+                    action={
+                      phone.link === "idle" || phone.link === "error" ? (
+                        <Button size="sm" icon={<QrCode size={12} />} onClick={() => void phone.connect(true)}>
+                          {t("lobby.phone.qr")}
+                        </Button>
+                      ) : phone.link === "connected" ? (
+                        <span className="flex gap-1.5">
+                          <Button size="sm" loading={phone.layout === "checking"} onClick={() => void phone.checkLayout()}>
+                            {t("lobby.phone.checkLayout")}
+                          </Button>
+                          <Button size="sm" icon={<QrCode size={12} />} onClick={() => void phone.connect(true)}>
+                            {t("lobby.phone.change")}
+                          </Button>
+                        </span>
+                      ) : undefined
+                    }
+                  />
+                  {phone.qr && phone.link !== "connected" && (
+                    <li className="flex items-center gap-4 rounded-lg border border-line bg-surface p-3">
+                      <img src={phone.qr} alt={t("lobby.phone.qrAlt")} className="h-[132px] w-[132px] shrink-0 rounded-md bg-white p-1" />
+                      <div className="min-w-0 space-y-1 text-[11px] leading-relaxed text-muted">
+                        <p className="text-xs font-medium text-fg">{t("lobby.enroll.qrTitle")}</p>
+                        <p>{t("lobby.phone.step1")}</p>
+                        <p>{t("lobby.phone.step2")}</p>
+                        <p>{t("lobby.phone.step3")}</p>
+                        <button type="button" className="text-accent hover:underline" onClick={() => void phone.connect(true)}>
+                          {t("lobby.newCode")}
+                        </button>
+                      </div>
+                    </li>
+                  )}
+                  {phone.link === "connected" && (
+                    <li className="max-w-[460px] overflow-hidden rounded-xl border border-line bg-black">
+                      <video ref={phone.attach} autoPlay muted playsInline className="aspect-video w-full object-cover" />
+                      <p className="bg-surface px-2.5 py-1 text-[10px] text-muted">{t("lobby.phone.preview")}</p>
+                    </li>
+                  )}
+                </>
+              )}
+            </ul>
+          </div>
+
+          <div className="mt-4 flex shrink-0 items-center gap-2 border-t border-line pt-4">
             <Button onClick={cancel} disabled={starting}>
               {t("lobby.back")}
             </Button>
+            <Button icon={<RefreshCw size={13} />} onClick={() => void runAll()} disabled={checking || starting}>
+              {t("lobby.recheck")}
+            </Button>
+            <span className="flex-1" />
+            {at > 0 && (
+              <Button onClick={() => setActive(stepList[at - 1].id)} disabled={starting}>
+                {t("lobby.nav.prev")}
+              </Button>
+            )}
+            {next && (
+              <Button variant={done(current) ? "primary" : "secondary"} disabled={!reachable(at + 1)} onClick={() => setActive(next.id)}>
+                {done(current) || current.required ? t("lobby.nav.next") : t("lobby.nav.skip")}
+              </Button>
+            )}
+            {(!next || allDone) && (
+              <Button variant="primary" size="lg" disabled={!ready} loading={starting} onClick={() => void start()}>
+                {isResuming ? t("lobby.cta.resume") : t("lobby.cta.start")}
+              </Button>
+            )}
           </div>
+          {!next && !ready && !checking && <p className="mt-2 text-right text-[11px] text-danger">{t("lobby.fixRed")}</p>}
         </section>
-
-        <aside className="w-[300px] shrink-0 space-y-3">
-          {wantCamera && (
-            <div className="relative overflow-hidden rounded-xl border border-line bg-black">
-              <video ref={video} autoPlay muted playsInline className="aspect-[4/3] w-full object-cover" />
-              {/* what MediaPipe recognised, drawn over the picture */}
-              <canvas ref={overlay} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden />
-            </div>
-          )}
-          {wantPhone && phone.link === "connected" && (
-            <div className="overflow-hidden rounded-xl border border-line bg-black">
-              <video ref={phone.attach} autoPlay muted playsInline className="aspect-video w-full object-cover" />
-              <p className="bg-surface px-2.5 py-1 text-[10px] text-muted">{t("lobby.phone.preview")}</p>
-            </div>
-          )}
-          {wantMic && <div className="rounded-xl border border-line bg-surface p-3">
-            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted">
-              <Mic size={12} /> {t("lobby.mic.level")}
-            </p>
-            <div className="h-2 overflow-hidden rounded-full bg-surface-3">
-              <div className="h-full rounded-full bg-success transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
-            </div>
-          </div>}
-          <ul className="space-y-1 rounded-xl border border-line bg-surface p-3 text-[11px] leading-relaxed text-muted">
-            {wantCamera && <li>{t("lobby.tip.light")}</li>}
-            <li>{t("lobby.tip.apps")}</li>
-            <li>{t("lobby.tip.display")}</li>
-            <li>{t("lobby.tip.focus")}</li>
-          </ul>
-
-          <Button variant="primary" size="lg" className="w-full" disabled={!ready} loading={starting} onClick={() => void start()}>
-            {isResuming ? t("lobby.cta.resume") : t("lobby.cta.start")}
-          </Button>
-          {!ready && !checking && <p className="text-center text-[11px] text-danger">{t("lobby.fixRed")}</p>}
-        </aside>
       </div>
+
+      {/* the colour flashes of the liveness check light the whole window; the preview stays on top */}
+      {flash && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center pb-8 transition-colors duration-150" style={{ background: FLASH_CSS[flash] }} aria-hidden>
+          <span className="rounded-full bg-black/60 px-4 py-1.5 text-xs font-medium text-white">{t("lobby.liveness.flashHint")}</span>
+        </div>
+      )}
       <DevPanel />
     </div>
+  );
+}
+
+type StepId = "enroll" | "system" | "camera" | "identity" | "mic" | "screen" | "phone";
+
+interface Step {
+  id: StepId;
+  level: Level;
+  required: boolean;
+  icon: typeof Camera;
+}
+
+function EnrollQr({ qr, copied, onCopy, onRenew }: { qr: { image: string; url: string }; copied: boolean; onCopy: () => void; onRenew: () => void }) {
+  return (
+    <li className="flex items-center gap-4 rounded-lg border border-line bg-surface p-3">
+      <img src={qr.image} alt={t("lobby.enroll.qrAlt")} className="h-[160px] w-[160px] shrink-0 rounded-md bg-white p-1" />
+      <div className="min-w-0 space-y-1 text-[11px] leading-relaxed text-muted">
+        <p className="text-xs font-medium text-fg">{t("lobby.enroll.qrTitle")}</p>
+        <p>{t("lobby.enroll.qrHelp")}</p>
+        <p className="flex items-center gap-1.5 text-fg">
+          <Loader2 size={11} className="animate-spin" /> {t("lobby.enroll.waiting")}
+        </p>
+        <p className="truncate font-mono text-[10px] text-subtle" title={qr.url}>
+          {qr.url}
+        </p>
+        <span className="flex gap-3">
+          <button type="button" className="text-accent hover:underline" onClick={onCopy}>
+            {copied ? t("lobby.enroll.copied") : t("lobby.enroll.copy")}
+          </button>
+          <button type="button" className="text-accent hover:underline" onClick={onRenew}>
+            {t("lobby.newCode")}
+          </button>
+        </span>
+      </div>
+    </li>
   );
 }
 

@@ -7,8 +7,8 @@ use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\MobileCameraToken;
 use App\Models\User;
-use App\Services\AiService;
 use App\Services\Realtime;
+use App\Support\PhoneLayout;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -99,88 +99,20 @@ class MobileCameraController extends Controller
             return response()->json(['success' => true, 'data' => null]);
         }
 
-        return response()->json(['success' => true, 'data' => ['viewer' => $this->realtime->phoneViewerCredentials($request->user(), $exam), 'connected' => $row->relay_ack_at !== null]]);
+        return response()->json(['success' => true, 'data' => [
+            'viewer' => $this->realtime->phoneViewerCredentials($request->user(), $exam),
+            'connected' => $row->relay_ack_at !== null,
+            // the latest placement check, made by the phone itself or by this computer
+            'layout' => PhoneLayout::latest($exam->id, $request->user()->id),
+        ]]);
     }
 
     /** POST /student/exams/{exam}/mobile-camera/verify (multipart frame): is the candidate and the laptop in the phone's picture? */
     public function verify(Request $request, Exam $exam): JsonResponse
     {
         $request->validate(['frame' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:4096']]);
-        $bytes = (string) file_get_contents($request->file('frame')->getRealPath());
+        $result = PhoneLayout::check((string) file_get_contents($request->file('frame')->getRealPath()));
 
-        // 1. Basic image geometry & brightness check (catches covered camera, black frame, or portrait frame)
-        $img = @imagecreatefromstring($bytes);
-        if ($img !== false) {
-            $w = imagesx($img);
-            $h = imagesy($img);
-            if ($h > $w) {
-                imagedestroy($img);
-                return response()->json([
-                    'success' => true,
-                    'ok' => false,
-                    'problem' => 'portrait',
-                    'message' => __('api.mobile.portrait'),
-                ]);
-            }
-            // Sample 8x6 grid for luminance & variance
-            $sum = 0.0;
-            $sqSum = 0.0;
-            $count = 0;
-            for ($y = 0; $y < 6; $y++) {
-                for ($x = 0; $x < 8; $x++) {
-                    $px = (int) (($x + 0.5) * $w / 8);
-                    $py = (int) (($y + 0.5) * $h / 6);
-                    $rgb = imagecolorat($img, $px, $py);
-                    $r = ($rgb >> 16) & 0xFF;
-                    $g = ($rgb >> 8) & 0xFF;
-                    $b = $rgb & 0xFF;
-                    $lum = 0.299 * $r + 0.587 * $g + 0.114 * $b;
-                    $sum += $lum;
-                    $sqSum += $lum * $lum;
-                    $count++;
-                }
-            }
-            imagedestroy($img);
-            $mean = $sum / max(1, $count);
-            $std = sqrt(max(0.0, ($sqSum / max(1, $count)) - ($mean * $mean)));
-            if ($mean < 16 || $std < 7) {
-                return response()->json([
-                    'success' => true,
-                    'ok' => false,
-                    'problem' => 'camera_covered_or_dark',
-                    'message' => $mean < 16
-                        ? __('api.mobile.dark')
-                        : __('api.mobile.flat'),
-                ]);
-            }
-        }
-
-        if (AiService::endpoints() === [] || !AiService::serviceOnline('objects')) {
-            return response()->json(['success' => true, 'ok' => true, 'skipped' => true, 'message' => __('api.mobile.ok_local')]);
-        }
-        $result = AiService::detectObjects($bytes, 0.30);
-        if (!$result) {
-            return response()->json(['success' => true, 'ok' => true, 'skipped' => true, 'message' => __('api.mobile.ok_skip_ai')]);
-        }
-        $objects = collect($result['objects'] ?? []);
-        $labels = $objects->pluck('label');
-        $personObj = $objects->firstWhere('label', 'person');
-        $laptopObj = $objects->first(fn ($o) => in_array($o['label'] ?? '', ['laptop', 'tv', 'monitor'], true));
-        $person = $personObj !== null;
-        $laptop = $laptopObj !== null;
-        $problem = !$person && !$laptop ? 'no_person_no_laptop' : (!$person ? 'no_person' : (!$laptop ? 'no_laptop' : null));
-
-        return response()->json([
-            'success' => true,
-            'ok' => $problem === null,
-            'problem' => $problem,
-            'objects' => $labels->values()->all(),
-            'message' => match ($problem) {
-                'no_person_no_laptop' => __('api.mobile.no_person_no_laptop'),
-                'no_person' => __('api.mobile.no_person'),
-                'no_laptop' => __('api.mobile.no_laptop'),
-                default => __('api.mobile.ok'),
-            },
-        ]);
+        return response()->json(['success' => true] + PhoneLayout::remember($exam->id, $request->user()->id, $result));
     }
 }

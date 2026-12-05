@@ -164,6 +164,18 @@
     background: var(--muted-foreground);
 }
 
+/* face enrolment: the arrow nudges the way the head should turn */
+@keyframes nudge-x {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(10px); }
+}
+@keyframes nudge-y {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(10px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='animate-[nudge'] { animation: none !important; }
+}
 @keyframes fxpulse {
     0% { transform: scale(1); opacity: .75; }
     100% { transform: scale(2.4); opacity: 0; }

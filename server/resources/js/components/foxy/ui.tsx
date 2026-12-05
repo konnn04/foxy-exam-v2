@@ -258,11 +258,12 @@ export function StatTile({
 }
 
 /** Thin progress bar; turns red above 85% like the quota bars in the design. */
-export function Meter({ value, max = 100, className }: { value: number; max?: number; className?: string }) {
+/** `graded`: green -> orange (60%) -> red (85%), for how much of an allowance is used. */
+export function Meter({ value, max = 100, className, graded }: { value: number; max?: number; className?: string; graded?: boolean }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
   return (
     <div className={cn('h-1.5 overflow-hidden rounded-full bg-muted', className)}>
-      <div className={cn('h-full rounded-full', pct > 85 ? 'bg-danger' : 'bg-primary')} style={{ width: `${pct}%` }} />
+      <div className={cn('h-full rounded-full', pct >= 85 ? 'bg-danger' : graded ? (pct >= 60 ? 'bg-warning' : 'bg-success') : 'bg-primary')} style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -710,6 +711,22 @@ export function Tip({ children, label = 'Giải thích' }: { children: React.Rea
           </button>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs text-xs leading-relaxed">{children}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+
+/** A short explanation on hover / keyboard focus for an icon or a terse control. Without text the child is shown as is. */
+export function Hint({ text, children, side = 'top' }: { text: React.ReactNode; children: React.ReactElement; side?: 'top' | 'bottom' | 'left' | 'right' }) {
+  if (!text) return children;
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side={side} className="max-w-xs text-xs leading-relaxed">
+          {text}
+        </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

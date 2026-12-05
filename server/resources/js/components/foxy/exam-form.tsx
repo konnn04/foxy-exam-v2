@@ -220,6 +220,7 @@ export function useExamForm(kind: ExamKind, { courses, questionSets, defaultCour
     block_virtual_camera: pick('block_virtual_camera', true),
     allow_multi_monitor: pick('allow_multi_monitor', true),
     always_on_top: pick('always_on_top', true),
+    record_audio: pick('record_audio', true),
     allowed_os: pick<string[]>('allowed_os', []),
     banned_apps_off: pick('banned_apps_off', false),
     allowed_apps_enabled: pick('allowed_apps_enabled', false),
@@ -638,7 +639,7 @@ export function ExamMonitorStep({ page, state }: { page: ExamFormPageProps; stat
                 indent: true,
                 label: 'Giám sát vật cấm (AI)',
                 badge: svc(ai.objects),
-                desc: `Điện thoại, laptop, sách… trong khung camera · PROHIBITED_DEVICE.${!ai.objects && !form.ai_objects ? ' Cần dịch vụ phản hồi ping mới bật được.' : ''}`,
+                desc: `Điện thoại, laptop, sách… trong khung camera · PROHIBITED_DEVICE. Đếm người theo dáng người (che mặt vẫn bị phát hiện) · MULTIPLE_PEOPLE.${!ai.objects && !form.ai_objects ? ' Cần dịch vụ phản hồi ping mới bật được.' : ''}`,
                 checked: form.ai_objects,
                 disabled: !form.ai_face_check || (!ai.objects && !form.ai_objects),
                 onChange: (v) => flipMon('ai_objects', v),
@@ -649,6 +650,14 @@ export function ExamMonitorStep({ page, state }: { page: ExamFormPageProps; stat
                     { key: 'ks', label: 'Ghi lại từng phím gõ', desc: 'Phát lại quá trình gõ', checked: form.track_keystroke, onChange: (v: boolean) => flipMon('track_keystroke', v) },
                   ]
                 : [{ key: 'mic', label: 'Bật micro', desc: 'Phát hiện tiếng nói · bắt buộc cho phần Nói', checked: form.require_mic, onChange: (v: boolean) => flipMon('require_mic', v) }]),
+              {
+                key: 'record_audio',
+                label: 'Ghi âm micro cùng video',
+                desc: 'Âm thanh từ micro được ghi cùng bản ghi phiên thi để giám thị nghe lại. Cần bật micro',
+                checked: form.require_mic && form.record_audio,
+                disabled: !form.require_mic,
+                onChange: (v: boolean) => state.set('record_audio', v),
+              },
               { key: 'screen', label: 'Bắt buộc chia sẻ màn hình', desc: 'Dừng chia sẻ giữa giờ thi thì bài bị che cho tới khi bật lại', checked: form.require_screen, onChange: (v: boolean) => state.set('require_screen', v) },
               {
                 key: 'lock_device',

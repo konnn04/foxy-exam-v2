@@ -37,7 +37,7 @@ Nguồn sự thật: `server/app/Support/ViolationCatalog.php` (phân loại duy
 | Loại | Mức | Cơ chế | Điều kiện |
 |---|---|---|---|
 | `NO_FACE_DETECTED` | MEDIUM | MediaPipe trên máy | Không thấy khuôn mặt liên tục 5 s (báo lại sau 30 s) |
-| `MULTIPLE_PEOPLE` | HIGH | MediaPipe | Hơn 1 khuôn mặt liên tục 2 s (báo lại sau 30 s) |
+| `MULTIPLE_PEOPLE` | HIGH | Agent AI (YOLO) / MediaPipe | Bật nhận diện vật cấm: ≥ 2 người (`person`, cả dáng người) ở 2/3 khung trên camera chính hoặc camera phụ, che mặt vẫn bị đếm. Không bật: hơn 1 khuôn mặt liên tục 2 s (báo lại sau 30 s) |
 | `LOOKING_AWAY` | LOW | MediaPipe (hướng đầu) | Đầu lệch > 25° ngang / 20° dọc trong 6 s (báo lại sau 45 s) |
 | `GAZE_AWAY` | LOW | MediaPipe (ánh mắt) | Đầu thẳng nhưng mắt liếc ra ngoài (> 0,45) trong 4 s, ghi hướng liếc (báo lại sau 40 s) |
 | `SPOT_CHECK_FAILED` | MEDIUM | Kiểm tra ngẫu nhiên camera phụ | Được yêu cầu nhìn camera điện thoại 10 s nhưng dưới 40% khung hình nhìn vào |

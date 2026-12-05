@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import { Button, cx } from "./ui";
+import { translate } from "../lib/i18n";
 import { dismissToast, getDialogs, getToasts, settle, subscribe, type DialogRequest, type DialogTone } from "../lib/dialog";
 
 const TONE: Record<DialogTone, { icon: typeof Info; chip: string; button: "primary" | "danger" }> = {
@@ -76,7 +77,7 @@ export default function DialogHost() {
             <div key={t.id} className={cx("pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-surface px-3 py-2.5 shadow-lg", s.cls)}>
               <Icon size={15} className="mt-0.5 shrink-0" />
               <p className="selectable min-w-0 flex-1 text-xs leading-relaxed text-fg">{t.text}</p>
-              <button type="button" onClick={() => dismissToast(t.id)} className="text-subtle hover:text-fg" title="Đóng">
+              <button type="button" onClick={() => dismissToast(t.id)} className="text-subtle hover:text-fg" title={translate("common.close")}>
                 <X size={13} />
               </button>
             </div>

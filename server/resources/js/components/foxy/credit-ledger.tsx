@@ -12,6 +12,7 @@ export const REASON: Record<string, { label: string; tone: Tone }> = {
   usage: { label: 'Sử dụng', tone: 'neutral' },
   refund: { label: 'Hoàn lại', tone: 'warning' },
   adjust: { label: 'Điều chỉnh', tone: 'violet' },
+  plan_change: { label: 'Gói thay đổi', tone: 'warning' },
 };
 
 const refLabel = (ref: string | null) => {
@@ -23,6 +24,24 @@ const refLabel = (ref: string | null) => {
   if (ref.startsWith('txn:')) return `Giao dịch #${ref.slice(4)}`;
   return ref;
 };
+
+/** Credits used this cycle out of the allowance: the bar fills as credits go, green -> orange (60%) -> red (85%). */
+export function CreditUsage({ left, allowance, size = 'md' }: { left: number; allowance: number; size?: 'sm' | 'md' }) {
+  const used = Math.max(0, allowance - left);
+  const pct = allowance > 0 ? Math.min(100, (used / allowance) * 100) : left > 0 ? 0 : 100;
+  const tone = pct >= 85 ? 'danger' : pct >= 60 ? 'warning' : 'success';
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={cn('font-mono font-semibold tabular-nums', size === 'md' ? 'text-lg' : 'text-[13px]', tone === 'danger' ? 'text-danger-fg' : tone === 'warning' ? 'text-warning-fg' : 'text-success-fg')}>
+        {used.toLocaleString('vi-VN')} <span className={cn('text-muted-foreground', size === 'md' && 'text-sm')}>/ {allowance.toLocaleString('vi-VN')} đã dùng</span>
+      </span>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className={cn('h-full rounded-full transition-[width]', tone === 'danger' ? 'bg-danger' : tone === 'warning' ? 'bg-warning' : 'bg-success')} style={{ width: `${pct}%` }} />
+      </div>
+      <span className="text-xs text-muted-foreground">Còn lại {left.toLocaleString('vi-VN')}</span>
+    </div>
+  );
+}
 
 /** Credit ledger, newest first. Paging is left to the caller (Inertia reload or fetch). */
 export function CreditLedger({ ledger, onPage }: { ledger: LedgerPage; onPage: (page: number) => void }) {

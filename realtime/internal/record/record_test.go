@@ -126,13 +126,13 @@ type fakeEgress struct {
 	fail    error
 }
 
-func (f *fakeEgress) StartTrack(_ context.Context, room, identity string, screen bool, path string) (string, error) {
+func (f *fakeEgress) StartTrack(_ context.Context, room, identity, source string, path string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != nil {
 		return "", f.fail
 	}
-	f.started = append(f.started, startCall{room, identity, screen, path})
+	f.started = append(f.started, startCall{room, identity, source == SourceScreen, path})
 	return "EG_" + string(rune('a'+len(f.started))), nil
 }
 func (f *fakeEgress) Stop(_ context.Context, id string) error {
@@ -240,17 +240,20 @@ func TestWebhookStartsOneEgressPerKindAndOnlyForCandidates(t *testing.T) {
 	r.webhook(t, trackPublished("exam-2", "proctor-9", "CAMERA"), lkSecret) // a proctor / agent
 	r.webhook(t, trackPublished("lobby", "attempt-5", "CAMERA"), lkSecret)  // not an exam room
 
-	if len(r.eg.started) != 2 {
-		t.Fatalf("expected camera + screen only, got %+v", r.eg.started)
+	if len(r.eg.started) != 3 {
+		t.Fatalf("expected camera + screen + microphone, got %+v", r.eg.started)
 	}
-	cam, scr := r.eg.started[0], r.eg.started[1]
+	cam, scr, mic := r.eg.started[0], r.eg.started[1], r.eg.started[2]
 	if cam.room != "exam-2" || cam.identity != "attempt-5" || cam.screen || scr.screen != true {
 		t.Fatalf("egress params wrong: %+v / %+v", cam, scr)
+	}
+	if !strings.HasSuffix(mic.path, ".ogg") || !strings.Contains(mic.path, "/audio-") {
+		t.Fatalf("the microphone is recorded as audio: %+v", mic)
 	}
 
 	code, out := call(r.h, "GET", "/v1/exams/2/recordings", proctor(2), nil)
 	list := out["recordings"].([]any)
-	if code != 200 || len(list) != 2 {
+	if code != 200 || len(list) != 3 {
 		t.Fatalf("list: %d %v", code, out)
 	}
 	first := list[0].(map[string]any)

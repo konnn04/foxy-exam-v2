@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\Public;
 use App\Http\Controllers\Controller;
 use App\Models\MobileCameraToken;
 use App\Services\Realtime;
+use App\Support\PhoneLayout;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /** Endpoints the phone page calls with the token from the QR link (no login: the token is the credential). */
 class MobileCameraExchangeController extends Controller
@@ -38,6 +40,22 @@ class MobileCameraExchangeController extends Controller
         }
 
         return response()->json(['state' => $row->attempt_id ? 'exam' : 'lobby', 'livekit' => $this->realtime->phoneCredentials($row->user, $row->exam)]);
+    }
+
+    /** The phone checks its own placement (lobby only): the result is shown on the phone and read by the computer's lobby. */
+    public function verify(Request $request, string $token): JsonResponse
+    {
+        $row = $this->find($token);
+        if (!$row) {
+            return $this->gone();
+        }
+        if ($row->attempt_id) {
+            return response()->json(['message' => 'Bài thi đã bắt đầu, không kiểm tra lại góc đặt.', 'code' => 'exam_running'], 409);
+        }
+        $request->validate(['frame' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:4096']]);
+        $result = PhoneLayout::check((string) file_get_contents($request->file('frame')->getRealPath()));
+
+        return response()->json(PhoneLayout::remember($row->exam_id, $row->user_id, $result));
     }
 
     /** The phone finished publishing: the computer's lobby may continue. */

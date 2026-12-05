@@ -6,7 +6,7 @@ import { Field, FxButton, FxInput, IconButton, Meter, Modal, PageHeader, Panel, 
 import { useDialog } from '@/components/foxy/dialogs';
 import { BillingTab } from './billing-tab';
 import type { InvoiceItem, OrgCredits } from '@/types/admin';
-import { CreditLedger } from '@/components/foxy/credit-ledger';
+import { CreditLedger, CreditUsage } from '@/components/foxy/credit-ledger';
 import { formatDate } from '@/lib/datetime';
 import { cn } from '@/lib/utils';
 
@@ -263,10 +263,7 @@ function CreditsPanel({ credits }: { credits: OrgCredits }) {
   const tile = (label: string, value: number, allowance: number, sub: string) => (
     <div className="flex flex-col gap-2 bg-card px-4 py-3.5">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span className={cn('font-mono text-lg font-semibold', value === 0 && 'text-danger-fg')}>
-        {value.toLocaleString('vi-VN')} <span className="text-sm text-muted-foreground">/ {allowance.toLocaleString('vi-VN')}</span>
-      </span>
-      <Meter value={allowance ? Math.min(100, (value / allowance) * 100) : 0} />
+      <CreditUsage left={value} allowance={allowance} />
       <span className="text-xs text-muted-foreground">{sub}</span>
     </div>
   );
@@ -277,8 +274,8 @@ function CreditsPanel({ credits }: { credits: OrgCredits }) {
         desc={`Mỗi kỳ thi mới trừ ${credits.exam_cost} credit thi. Mỗi lần tạo câu hỏi bằng AI hệ thống trừ ${credits.ai_cost} credit AI; dùng khoá API riêng của trường thì không tốn credit.${credits.renews_at ? ` Cấp lại theo gói ngày ${formatDate(credits.renews_at)}.` : ''}`}
       />
       <div className="grid gap-px overflow-hidden rounded-lg border border-border bg-border" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))' }}>
-        {tile('Credit thi còn lại', credits.exam_credits, credits.exam_allowance, 'Hạn mức của chu kỳ')}
-        {tile('Credit AI còn lại', credits.ai_credits, credits.ai_allowance, credits.allow_system_ai ? 'Dùng cho AI hệ thống' : 'AI hệ thống chưa được mở cho đơn vị')}
+        {tile('Credit thi', credits.exam_credits, credits.exam_allowance, 'Hạn mức của chu kỳ')}
+        {tile('Credit AI', credits.ai_credits, credits.ai_allowance, credits.allow_system_ai ? 'Dùng cho AI hệ thống' : 'AI hệ thống chưa được mở cho đơn vị')}
       </div>
       <CreditLedger ledger={credits.ledger} onPage={(page) => router.get(window.location.pathname, { ledger_page: page }, { only: ['credits'], preserveState: true, preserveScroll: true, replace: true })} />
     </Panel>
@@ -306,7 +303,7 @@ function OrganizationQuota({ plans, myOrgQuota, currentOrgPlan, credits }: SaasP
               <span className="font-mono text-lg font-semibold">
                 {q.exams_used} <span className="text-sm text-muted-foreground">/ {q.exams_limit}</span>
               </span>
-              <Meter value={used} />
+              <Meter value={used} graded />
             </div>
             <div className="flex flex-col gap-1 bg-card px-4 py-3.5">
               <span className="text-xs text-muted-foreground">Thí sinh tối đa / kỳ</span>

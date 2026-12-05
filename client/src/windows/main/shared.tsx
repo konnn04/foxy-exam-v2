@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ClipboardX, Code2, Keyboard, Layers, ListChecks, ScanFace, AppWindow as AppWindowIcon } from "lucide-react";
 import type { Course, CourseExam, DashboardData, ExamKind, MeDto } from "../../lib/api";
 import { captureDevices, getSnapshot, screenCount, type SystemSnapshot } from "../../lib/monitor";
-import { getLang } from "../../lib/i18n";
+import { getLang, translate } from "../../lib/i18n";
 import { Badge, Tip } from "../../components/ui";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 
@@ -66,22 +66,21 @@ export function canRetake(e: CourseExam) {
 }
 
 export function ExamStateBadge({ exam }: { exam: CourseExam }) {
-  const isEn = getLang() === "en";
   const s = examState(exam);
   switch (s) {
     case "in_progress":
-      return <Badge tone="danger">{isEn ? "In Progress" : "Đang thi"}</Badge>;
+      return <Badge tone="danger">{translate("main.state.inProgress")}</Badge>;
     case "open":
-      return <Badge tone="accent">{isEn ? "Open" : "Sẵn sàng"}</Badge>;
+      return <Badge tone="accent">{translate("main.state.open")}</Badge>;
     case "upcoming":
-      return <Badge>{isEn ? "Not Started" : "Chưa mở"}</Badge>;
+      return <Badge>{translate("main.dashboard.notStarted")}</Badge>;
     case "missed":
-      return <Badge tone="warning">{isEn ? "Missed" : "Quá hạn"}</Badge>;
+      return <Badge tone="warning">{translate("main.state.missed")}</Badge>;
     case "done":
       return exam.latest_attempt?.score != null ? (
-        <Badge tone="success">{fmtScore(exam.latest_attempt.score)} {isEn ? "pts" : "điểm"}</Badge>
+        <Badge tone="success">{translate("main.state.score", { n: fmtScore(exam.latest_attempt.score) })}</Badge>
       ) : (
-        <Badge tone="success">{isEn ? "Submitted" : "Đã nộp"}</Badge>
+        <Badge tone="success">{translate("main.state.submitted")}</Badge>
       );
   }
 }
@@ -92,10 +91,8 @@ export const KIND_LABEL: Record<ExamKind, string> = {
   HYBRID: "Hỗn hợp",
 };
 
-export function getKindLabel(kind: ExamKind, isEn = getLang() === "en"): string {
-  if (kind === "PROGRAMMING") return isEn ? "Programming" : "Lập trình";
-  if (kind === "QUIZ") return isEn ? "Quiz" : "Trắc nghiệm";
-  return isEn ? "Hybrid" : "Hỗn hợp";
+export function getKindLabel(kind: ExamKind): string {
+  return translate(kind === "PROGRAMMING" ? "main.kind.programming" : kind === "QUIZ" ? "main.kind.quiz" : "main.kind.hybrid");
 }
 
 export function KindIcon({ kind, size = 15 }: { kind: ExamKind; size?: number }) {
@@ -112,12 +109,12 @@ export const MONITOR_FLAGS = [
   { key: "track_keystroke_dynamics", label: "Ghi nhận nhịp gõ phím", icon: Keyboard },
 ] as const;
 
-export function getMonitorFlags(isEn = getLang() === "en") {
+export function getMonitorFlags() {
   return [
-    { key: "ai_face_check", label: isEn ? "AI Facial Verification" : "Xác thực khuôn mặt (AI)", icon: ScanFace },
-    { key: "prevent_tab_switch", label: isEn ? "Prevent Tab Switching" : "Chặn chuyển cửa sổ", icon: AppWindowIcon },
-    { key: "prevent_paste", label: isEn ? "Prevent Clipboard Pasting" : "Chặn dán từ ngoài", icon: ClipboardX },
-    { key: "track_keystroke_dynamics", label: isEn ? "Keystroke Dynamics Tracking" : "Ghi nhận nhịp gõ phím", icon: Keyboard },
+    { key: "ai_face_check", label: translate("main.monitor.face"), icon: ScanFace },
+    { key: "prevent_tab_switch", label: translate("main.monitor.tabSwitch"), icon: AppWindowIcon },
+    { key: "prevent_paste", label: translate("main.monitor.paste"), icon: ClipboardX },
+    { key: "track_keystroke_dynamics", label: translate("main.monitor.keystroke"), icon: Keyboard },
   ] as const;
 }
 

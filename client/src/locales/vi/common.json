@@ -22,5 +22,10 @@
   "chat.send": "Gửi",
   "chat.close": "Đóng",
   "common.understood": "Đã hiểu",
-  "common.genericError": "Có lỗi xảy ra, thử lại sau."
+  "common.genericError": "Có lỗi xảy ra, thử lại sau.",
+  "common.minimize": "Thu nhỏ",
+  "common.maximize": "Phóng to",
+  "common.resizeHint": "Kéo để đổi kích thước (nhấp đúp để đặt lại)",
+  "common.unexpectedError": "Có lỗi không mong muốn",
+  "common.actionFailed": "Thao tác thất bại"
 }

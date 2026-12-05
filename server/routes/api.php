@@ -36,6 +36,7 @@ Route::prefix('v1')->group(function () {
     Route::prefix('public/mobile-camera/{token}')->middleware('throttle:90,1')->group(function () {
         Route::post('/exchange', [\App\Http\Controllers\Api\Public\MobileCameraExchangeController::class, 'exchange']);
         Route::post('/ack', [\App\Http\Controllers\Api\Public\MobileCameraExchangeController::class, 'ack']);
+        Route::post('/verify', [\App\Http\Controllers\Api\Public\MobileCameraExchangeController::class, 'verify'])->middleware('throttle:20,1');
     });
 
     // 2. Student Authentication

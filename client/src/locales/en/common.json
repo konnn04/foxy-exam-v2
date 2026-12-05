@@ -22,5 +22,10 @@
   "chat.send": "Send",
   "chat.close": "Close",
   "common.understood": "Got it",
-  "common.genericError": "Something went wrong, try again later."
+  "common.genericError": "Something went wrong, try again later.",
+  "common.minimize": "Minimize",
+  "common.maximize": "Maximize",
+  "common.resizeHint": "Drag to resize (double-click to reset)",
+  "common.unexpectedError": "Something went wrong",
+  "common.actionFailed": "The action failed"
 }

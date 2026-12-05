@@ -54,6 +54,14 @@ class ExamAttempt extends Model
             if (!empty(($a->exam?->monitoring_config ?? [])['seal_after_exam'])) {
                 app(\App\Services\Realtime::class)->sealAttempt($a);
             }
+            // the minute-by-minute behaviour record, after the response (late events are added by behaviour:collect)
+            \Illuminate\Support\defer(function () use ($a) {
+                try {
+                    \App\Services\BehaviourSamples::build($a);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
         });
     }
 

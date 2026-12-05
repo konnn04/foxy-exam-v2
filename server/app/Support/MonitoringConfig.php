@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
  *   extra_camera   (phone: off | optional | required) -> extra_camera_objects, extra_camera_spot_check
  *   ai_objects or extra_camera_objects -> ai_object_lock (the paper is locked while the agent sees a prohibited object; on unless turned off)
  *   violation_clips (client records ~10 s of camera + screen around a violation) -> needs the camera check or the screen share
+ *   require_mic -> record_audio (the microphone is published and recorded next to the camera; on unless turned off)
  *   seal_after_exam (encrypt the attempt's recordings / evidence once it ends) -> independent; needs RECORD_SEAL_KEY on the record service
  */
 final class MonitoringConfig
@@ -36,6 +37,7 @@ final class MonitoringConfig
         'block_virtual_camera' => ['nullable', 'boolean'],
         'allow_multi_monitor' => ['nullable', 'boolean'],
         'always_on_top' => ['nullable', 'boolean'],
+        'record_audio' => ['nullable', 'boolean'],
         'allowed_os' => ['nullable', 'array', 'max:3'],
         'allowed_os.*' => ['string', 'in:windows,macos,linux'],
     ];
@@ -65,7 +67,7 @@ final class MonitoringConfig
 
         $config['ai_object_lock'] = (bool) ($validated['ai_object_lock'] ?? true);
 
-        foreach (['block_vm', 'block_virtual_camera', 'allow_multi_monitor', 'always_on_top'] as $k) {
+        foreach (['block_vm', 'block_virtual_camera', 'allow_multi_monitor', 'always_on_top', 'record_audio'] as $k) {
             if (array_key_exists($k, $validated) && $validated[$k] !== null) {
                 $config[$k] = (bool) $validated[$k];
             }
@@ -109,6 +111,7 @@ final class MonitoringConfig
         // a second screen is allowed and the exam window is kept on top unless an exam turns that off
         $c['allow_multi_monitor'] = (bool) ($c['allow_multi_monitor'] ?? true);
         $c['always_on_top'] = (bool) ($c['always_on_top'] ?? true);
+        $c['record_audio'] = !empty($c['require_mic']) && (bool) ($c['record_audio'] ?? true);
         $os = array_values(array_unique(array_intersect((array) ($c['allowed_os'] ?? []), ['windows', 'macos', 'linux'])));
         $c['allowed_os'] = count($os) === 3 ? [] : $os;
         $c['banned_apps'] = array_values(array_unique(array_filter(array_map(

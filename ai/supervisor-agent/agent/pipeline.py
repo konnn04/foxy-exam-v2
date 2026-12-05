@@ -150,18 +150,20 @@ class Pipeline:
                 })
                 raised.append("PROHIBITED_DEVICE")
 
-            if source == "phone" and raw_objects:
-                persons = [o for o in raw_objects if o.get("label") == "person"]
-                screens = [o for o in raw_objects if o.get("label") in SCREEN_LABELS]
-                if st.multi_person.update(len(persons), now):
-                    annotated = annotate_boxes(jpeg, persons)
-                    await self._raise(info, "MULTIPLE_PEOPLE", "HIGH", annotated, evidence_key, now, {
-                        "message": f"Camera phụ phát hiện nhiều người trong khu vực thi ({len(persons)} người)",
-                        "person_count": len(persons),
-                        "source": "agent:objects:phone",
-                    })
-                    raised.append("MULTIPLE_PEOPLE")
+            # people are counted on the whole body (YOLO "person"), so a covered or turned-away face still counts
+            persons = [o for o in raw_objects if o.get("label") == "person"]
+            if st.multi_person.update(len(persons), now):
+                annotated = annotate_boxes(jpeg, persons)
+                await self._raise(info, "MULTIPLE_PEOPLE", "HIGH", annotated, evidence_key, now, {
+                    "message": f"{'Camera phụ phát hiện' if source == 'phone' else 'Phát hiện'} nhiều người trong khu vực thi ({len(persons)} người)",
+                    "person_count": len(persons),
+                    "bboxes": [o.get("bbox") for o in persons if o.get("bbox")],
+                    "source": "agent:objects:phone" if source == "phone" else "agent:objects",
+                })
+                raised.append("MULTIPLE_PEOPLE")
 
+            if source == "phone" and raw_objects:
+                screens = [o for o in raw_objects if o.get("label") in SCREEN_LABELS]
                 if st.phone_drift.update(len(persons) >= 1, len(screens) >= 1, now):
                     await self._raise(info, "PHONE_ORIENTATION_INVALID", "MEDIUM", jpeg, evidence_key, now, {
                         "message": "Camera phụ bị lệch góc (không thấy đồng thời thí sinh và màn hình laptop)",

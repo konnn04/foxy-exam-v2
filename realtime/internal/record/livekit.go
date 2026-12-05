@@ -177,9 +177,9 @@ func SignWebhook(apiKey, apiSecret string, body []byte, now time.Time) string {
 
 // Egress starts and stops LiveKit egress jobs.
 type Egress interface {
-	// StartTrack records the camera (screenShare=false) or screen (true) video track of a participant into an S3 file,
-	// as is: the encoded stream is copied, never decoded or re-encoded.
-	StartTrack(ctx context.Context, room, identity string, screenShare bool, filepath string) (egressID string, err error)
+	// StartTrack records one published track of a participant (source CAMERA, SCREEN_SHARE or MICROPHONE) into an S3
+	// file, as is: the encoded stream is copied, never decoded or re-encoded.
+	StartTrack(ctx context.Context, room, identity, source string, filepath string) (egressID string, err error)
 	Stop(ctx context.Context, egressID string) error
 }
 
@@ -243,8 +243,15 @@ func (e *HTTPEgress) twirp(ctx context.Context, service, method, room string, in
 	return nil
 }
 
-// videoTrackSID finds the published camera (or screen share) video track of a participant.
-func (e *HTTPEgress) videoTrackSID(ctx context.Context, room, identity string, screenShare bool) (string, error) {
+// Track sources, as LiveKit names them.
+const (
+	SourceCamera     = "CAMERA"
+	SourceScreen     = "SCREEN_SHARE"
+	SourceMicrophone = "MICROPHONE"
+)
+
+// trackSID finds the published track of a participant: the camera or screen share video, or the microphone.
+func (e *HTTPEgress) trackSID(ctx context.Context, room, identity, want string) (string, error) {
 	var p struct {
 		Tracks []struct {
 			Sid    string `json:"sid"`
@@ -255,33 +262,34 @@ func (e *HTTPEgress) videoTrackSID(ctx context.Context, room, identity string, s
 	if err := e.twirp(ctx, "livekit.RoomService", "GetParticipant", room, map[string]any{"room": room, "identity": identity}, &p); err != nil {
 		return "", err
 	}
-	want := "CAMERA"
-	if screenShare {
-		want = "SCREEN_SHARE"
+	kind := "VIDEO"
+	if want == SourceMicrophone {
+		kind = "AUDIO"
 	}
 	for _, t := range p.Tracks {
-		if t.Source == want && (t.Type == "" || t.Type == "VIDEO") {
+		if t.Source == want && (t.Type == "" || t.Type == kind) {
 			return t.Sid, nil
 		}
 	}
 	// only the phone (its own private room, identity "phone") may have a video track without a CAMERA source (some
 	// mobile browsers leave it unknown). A candidate's camera slot must never be filled with a screen share or any
 	// other stream: then the recording fails visibly instead.
-	if !screenShare && identity == "phone" {
+	if want == SourceCamera && identity == "phone" {
 		for _, t := range p.Tracks {
 			if t.Type == "VIDEO" && t.Source != "SCREEN_SHARE" {
 				return t.Sid, nil
 			}
 		}
 	}
-	return "", fmt.Errorf("livekit: %s has no published %s video track in %s", identity, strings.ToLower(want), room)
+	return "", fmt.Errorf("livekit: %s has no published %s track in %s", identity, strings.ToLower(want), room)
 }
 
 // StartTrack uses Track Egress: the VP8 stream is written to a WebM file untouched. No decoding, no encoding, so a
 // recording costs almost no CPU (participant / room egress transcode every stream, which a small server cannot do for
 // a whole exam room). Browsers play WebM/VP8 directly; re-encoding to H.264, if wanted, happens after the exam.
-func (e *HTTPEgress) StartTrack(ctx context.Context, room, identity string, screenShare bool, filepath string) (string, error) {
-	sid, err := e.videoTrackSID(ctx, room, identity, screenShare)
+// A microphone track is Opus and lands in an OGG file the same way.
+func (e *HTTPEgress) StartTrack(ctx context.Context, room, identity, source string, filepath string) (string, error) {
+	sid, err := e.trackSID(ctx, room, identity, source)
 	if err != nil {
 		return "", err
 	}

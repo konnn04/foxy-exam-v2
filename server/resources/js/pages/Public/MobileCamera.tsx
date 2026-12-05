@@ -1,14 +1,58 @@
 import { Head } from '@inertiajs/react';
 import { Room, RoomEvent, Track } from 'livekit-client';
-import { CheckCircle2, Compass, Loader2, Lock, MonitorOff, PowerOff, RotateCw, SwitchCamera, TriangleAlert, Video } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { createUpright, stanceFromGravity, type Stance, type Upright } from '@/lib/upright-camera';
+import { Check, CheckCircle2, Compass, Grid3x3, Hand, Laptop, Loader2, Lock, MonitorOff, PowerOff, RotateCw, ScanSearch, SwitchCamera, TriangleAlert, User, Video, X, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createUpright, stanceFromGravity, type Stance, type Turn, type Upright } from '@/lib/upright-camera';
 
 type Phase = 'intro' | 'starting' | 'live' | 'ended' | 'error';
 
 interface Exchange {
   state: 'lobby' | 'exam';
   livekit: { url: string; token: string; room: string } | null;
+}
+
+/** Standing angle of the phone from the desk: 90 = upright, 0 = flat. 55° or more lets the camera see the candidate and the laptop. */
+const TILT_MIN = 55;
+/** How often the phone asks the server whether the candidate and the laptop are in its picture (lobby only). */
+const AI_EVERY_MS = 5000;
+
+interface AiBox {
+  label: 'person' | 'laptop';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface AiResult {
+  ok: boolean;
+  problem: string | null;
+  message: string;
+  boxes?: AiBox[];
+  skipped?: boolean;
+}
+
+/**
+ * The guides are drawn in the coordinates of the picture that is sent (upright), then turned back onto the raw
+ * preview, so they stay where the room is whichever way the phone stands.
+ */
+function World({ turn, size, children }: { turn: Turn; size: { w: number; h: number }; children: ReactNode }) {
+  if (turn === 0 || size.w === 0) return <div className="absolute inset-0">{children}</div>;
+  return (
+    <div className="absolute left-1/2 top-1/2" style={{ width: size.h, height: size.w, transform: `translate(-50%, -50%) rotate(${-turn}deg)` }}>
+      {children}
+    </div>
+  );
+}
+
+function Check1({ ok, icon: Icon, label }: { ok: boolean | null; icon: LucideIcon; label: string }) {
+  return (
+    <span className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${ok === null ? 'bg-zinc-800 text-zinc-400' : ok ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+      <Icon className="size-3.5" />
+      {label}
+      {ok !== null && (ok ? <Check className="size-3" /> : <X className="size-3" />)}
+    </span>
+  );
 }
 
 const api = (token: string, path: string) => `/api/v1/public/mobile-camera/${token}/${path}`;
@@ -44,13 +88,20 @@ export default function MobileCamera({ token }: { token: string }) {
   const [phase, setPhase] = useState<Phase>('intro');
   const [exam, setExam] = useState(false);
   const [message, setMessage] = useState('');
-  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  // the front camera by default: the candidate sees the preview on the phone's screen while placing it
+  const [facing, setFacing] = useState<'environment' | 'user'>('user');
+  const [tilt, setTilt] = useState<number | null>(null);
+  const [grid, setGrid] = useState(true);
   const [portrait, setPortrait] = useState(false);
   const [tiltWarning, setTiltWarning] = useState<string | null>(null);
   /** the accelerometer says the phone is being moved / held (it must stand still on the desk) */
   const [moving, setMoving] = useState(false);
   const [dark, setDark] = useState(false);
   const [backgrounded, setBackgrounded] = useState(false);
+  const [turn, setTurn] = useState<Turn>(0);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [ai, setAi] = useState<AiResult | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const room = useRef<Room | null>(null);
@@ -109,6 +160,7 @@ export default function MobileCamera({ token }: { token: string }) {
       const v = video.current;
       const next = u ? u.portrait() : Boolean(v && v.videoWidth > 0 && v.videoHeight > v.videoWidth);
       setPortrait(next);
+      setTurn(u ? u.turn() : 0);
     };
     checkOrientation();
     const orientTimer = window.setInterval(checkOrientation, 700);
@@ -148,6 +200,11 @@ export default function MobileCamera({ token }: { token: string }) {
       const cur: [number, number, number] = [a.x, a.y, a.z];
       const st = stanceFromGravity(a.x, a.y, a.z);
       if (st) stance.current = st;
+      const g = Math.hypot(a.x, a.y, a.z);
+      if (g > 5) {
+        const deg = Math.round((Math.acos(Math.min(1, Math.abs(a.z) / g)) * 180) / Math.PI);
+        setTilt((t) => (t === null || Math.abs(t - deg) >= 3 ? deg : t));
+      }
       if (last) {
         const d = Math.hypot(cur[0] - last[0], cur[1] - last[1], cur[2] - last[2]);
         level = level * 0.85 + d * 0.15;
@@ -292,7 +349,8 @@ export default function MobileCamera({ token }: { token: string }) {
         upright.current ??= createUpright(() => stance.current);
         upright.current?.setSource(cam, side === 'user');
         if (video.current) {
-          video.current.srcObject = upright.current?.stream ?? cam;
+          // the preview is the camera itself: it always looks right on the phone's screen. The upright copy is what is sent
+          video.current.srcObject = cam;
           await video.current.play().catch(() => {});
         }
         cam.getVideoTracks()[0]?.addEventListener('ended', () => {
@@ -305,7 +363,7 @@ export default function MobileCamera({ token }: { token: string }) {
               .then((again) => {
                 stream.current = again;
                 upright.current?.setSource(again, side === 'user');
-                if (!upright.current && video.current) video.current.srcObject = again;
+                if (video.current) video.current.srcObject = again;
                 sendPhoneSignal('CAMERA_RESTORED');
               })
               .catch(() => {
@@ -360,6 +418,60 @@ export default function MobileCamera({ token }: { token: string }) {
 
   useEffect(() => () => stopAll(), [stopAll]);
 
+  useEffect(() => {
+    const v = video.current;
+    if (!v || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setSize({ w: v.clientWidth, h: v.clientHeight }));
+    ro.observe(v);
+    return () => ro.disconnect();
+  }, []);
+
+  // in the lobby the phone checks its own picture with the server's AI: the result shows here and on the computer
+  useEffect(() => {
+    if (phase !== 'live' || exam) return;
+    let stop = false;
+    const check = async () => {
+      if (stop || document.visibilityState === 'hidden' || portraitRef.current) return;
+      let blob: Blob | null = (await upright.current?.snapshot()) ?? null;
+      const v = video.current;
+      if (!blob && v && v.videoWidth > 0) {
+        const c = document.createElement('canvas');
+        const k = Math.min(1, 960 / v.videoWidth);
+        c.width = Math.round(v.videoWidth * k);
+        c.height = Math.round(v.videoHeight * k);
+        c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
+        blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.75));
+      }
+      if (!blob || stop) return;
+      const body = new FormData();
+      body.append('frame', blob, 'frame.jpg');
+      setAiBusy(true);
+      try {
+        const res = await fetch(api(token, 'verify'), { method: 'POST', body, headers: { Accept: 'application/json' } });
+        if (res.ok && !stop) setAi((await res.json()) as AiResult);
+      } catch {
+        /* offline for a moment: the next round tries again */
+      } finally {
+        setAiBusy(false);
+      }
+    };
+    const first = window.setTimeout(() => void check(), 2000);
+    const timer = window.setInterval(() => void check(), AI_EVERY_MS);
+    return () => {
+      stop = true;
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [phase, exam, token]);
+
+  const placed = { landscape: !portrait, tilt: tilt === null ? null : tilt >= TILT_MIN, still: !moving, ai: exam || !ai ? null : ai.ok };
+  const placedOk = placed.landscape && placed.tilt !== false && placed.still && !tiltWarning && placed.ai !== false;
+  const wasOk = useRef(false);
+  useEffect(() => {
+    if (phase === 'live' && placedOk && !wasOk.current) navigator.vibrate?.([40, 60, 40]);
+    wasOk.current = placedOk;
+  }, [placedOk, phase]);
+
   const flip = () => {
     if (exam) {
       setMessage('Không được tự ý đổi ống kính camera khi đang trong giờ làm bài.');
@@ -375,7 +487,48 @@ export default function MobileCamera({ token }: { token: string }) {
     <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
       <Head title="Camera mở rộng" />
       <div className="relative flex-1 bg-black">
-        <video ref={video} playsInline muted className="size-full max-h-[calc(100vh-180px)] object-contain" />
+        <div className="relative mx-auto w-fit">
+          <video ref={video} playsInline muted className="block max-h-[calc(100vh-220px)] max-w-full" />
+          {grid && phase === 'live' && (
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              <World turn={turn} size={size}>
+              {/* thirds */}
+              <div className="absolute inset-y-0 left-1/3 border-l border-white/25" />
+              <div className="absolute inset-y-0 left-2/3 border-l border-white/25" />
+              <div className="absolute inset-x-0 top-1/3 border-t border-white/25" />
+              <div className="absolute inset-x-0 top-2/3 border-t border-white/25" />
+              {!exam && !portrait && (
+                <>
+                  {/* where the candidate and the laptop should sit in the picture */}
+                  <div className="absolute left-[6%] top-[12%] flex h-[62%] w-[30%] flex-col items-center justify-center gap-1 rounded-[40%_40%_12px_12px] border-2 border-dashed border-sky-300/70 text-sky-200">
+                    <User className="size-7" />
+                    <span className="rounded bg-black/50 px-1.5 text-[10px] font-semibold">Bạn + 2 tay</span>
+                  </div>
+                  <div className="absolute bottom-[10%] right-[6%] flex h-[42%] w-[38%] flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-emerald-300/70 text-emerald-200">
+                    <Laptop className="size-7" />
+                    <span className="rounded bg-black/50 px-1.5 text-[10px] font-semibold">Màn hình laptop</span>
+                  </div>
+                  <div className="absolute inset-x-0 top-[78%] border-t-2 border-dashed border-amber-300/60">
+                    <span className="absolute left-2 -translate-y-full rounded bg-black/50 px-1.5 text-[10px] text-amber-200">mép bàn</span>
+                  </div>
+                  {/* what the AI found in the last check */}
+                  {ai?.boxes?.map((b) => (
+                    <div
+                      key={b.label}
+                      className={`absolute rounded border-2 ${b.label === 'person' ? 'border-sky-400' : 'border-emerald-400'}`}
+                      style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }}
+                    >
+                      <span className={`absolute -top-5 left-0 rounded px-1 text-[10px] font-semibold text-black ${b.label === 'person' ? 'bg-sky-400' : 'bg-emerald-400'}`}>
+                        {b.label === 'person' ? 'Bạn' : 'Laptop'}
+                      </span>
+                    </div>
+                  ))}
+                </>
+              )}
+              </World>
+            </div>
+          )}
+        </div>
         {phase !== 'live' && phase !== 'starting' && <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/90" />}
         {phase === 'live' && (
           <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold">
@@ -384,9 +537,15 @@ export default function MobileCamera({ token }: { token: string }) {
           </span>
         )}
         {phase === 'live' && (
-          <span className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1 text-[11px] text-zinc-300">
-            {facing === 'environment' ? 'Cam sau' : 'Cam trước'} · {portrait ? 'Dọc (Chưa chuẩn)' : 'Ngang (Chuẩn)'}
-          </span>
+          <button
+            type="button"
+            onClick={() => setGrid((g) => !g)}
+            aria-pressed={grid}
+            aria-label="Bật/tắt lưới căn góc"
+            className={`absolute right-3 top-3 grid size-8 place-items-center rounded-full ${grid ? 'bg-white/85 text-black' : 'bg-black/70 text-zinc-300'}`}
+          >
+            <Grid3x3 className="size-4" />
+          </button>
         )}
         {portrait && (phase === 'live' || phase === 'intro') && (
           <div className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-xl bg-amber-500/95 px-3 py-2.5 text-xs font-semibold text-black shadow-lg">
@@ -411,7 +570,8 @@ export default function MobileCamera({ token }: { token: string }) {
           <>
             <h1 className="text-base font-semibold">Camera giám sát phụ (Điện thoại)</h1>
             <ul className="space-y-1 text-sm text-zinc-300">
-              <li>• Đặt điện thoại <b>nằm ngang</b> ở góc bàn, <b>hướng chéo (~90°)</b> thấy rõ bạn, hai tay và màn hình laptop.</li>
+              <li>• Đặt điện thoại <b>nằm ngang</b>, <b>màn hình quay về phía bạn</b> (dùng cam trước) ở góc bàn, hướng chéo thấy rõ bạn, hai tay và màn hình laptop.</li>
+              <li>• Căn theo lưới và khung gợi ý trên màn hình; dải báo bên dưới chuyển xanh khi góc đặt đạt.</li>
               <li>• Cắm sạc. Dùng nút <b>“Tắt màn hình chống chói”</b> bên dưới thay vì bấm nút nguồn khoá máy.</li>
               <li>• <b>Tuyệt đối không</b> khoá màn hình vật lý, không chuyển ứng dụng hoặc đổi camera trong giờ thi.</li>
             </ul>
@@ -426,13 +586,25 @@ export default function MobileCamera({ token }: { token: string }) {
           </p>
         )}
         {phase === 'live' && (
+          <div className={`flex flex-wrap items-center gap-1.5 rounded-xl border p-2 ${placedOk ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-amber-500/40 bg-amber-500/10'}`}>
+            <span className={`mr-1 text-xs font-semibold ${placedOk ? 'text-emerald-300' : 'text-amber-300'}`}>{placedOk ? 'Góc đặt đạt' : 'Chưa đạt'}</span>
+            <Check1 ok={placed.landscape} icon={RotateCw} label="Nằm ngang" />
+            <Check1 ok={placed.tilt} icon={Compass} label={tilt === null ? 'Độ dựng' : `Dựng ${tilt}°`} />
+            <Check1 ok={placed.still} icon={Hand} label="Đứng yên" />
+            {!exam && <Check1 ok={placed.ai} icon={aiBusy && !ai ? Loader2 : ScanSearch} label="Thấy bạn + laptop" />}
+            <span className="ml-auto text-[11px] text-zinc-400">{facing === 'environment' ? 'Cam sau' : 'Cam trước'}</span>
+          </div>
+        )}
+        {phase === 'live' && (
           <div className="flex items-center gap-3">
             <CheckCircle2 className="size-5 shrink-0 text-green-500" />
             <div className="flex-1 text-sm text-zinc-300">
               <p>
                 {exam
                   ? 'Đang phát hình giám sát. Giữ nguyên vị trí điện thoại và không thoát trình duyệt.'
-                  : 'Đã kết nối. Đặt điện thoại nằm ngang đúng góc rồi bấm “Kiểm tra góc đặt” trên máy tính.'}
+                  : ai
+                    ? ai.message
+                    : 'Đã kết nối. Đặt điện thoại nằm ngang đúng góc; hệ thống tự kiểm tra sau vài giây và báo kết quả tại đây và trên máy tính.'}
               </p>
               {backgrounded && (
                 <p className="mt-1 text-xs font-medium text-red-400">

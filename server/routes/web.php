@@ -779,8 +779,10 @@ Route::middleware(['auth'])->group(function () {
             'is_active' => $plan->name === 'FREE' ? true : ($validated['is_active'] ?? $plan->is_active), // FREE is the sign-up default
         ]);
         \Illuminate\Support\Facades\Cache::forget('public_facts.plans');
+        // the schools on this plan get the new allowances now, not at their next renewal
+        $orgs = app(\App\Services\CreditService::class)->applyPlan($plan, $request->user()->id);
 
-        return redirect('/admin/saas-plans');
+        return redirect('/admin/saas-plans')->with('success', $orgs > 0 ? "Đã lưu gói và cập nhật credit cho {$orgs} tổ chức đang dùng gói" : 'Đã lưu gói');
     });
 
     Route::post('/admin/plans/{id}/delete', function (Request $request, $id) use ($checkIsRootAdmin) {

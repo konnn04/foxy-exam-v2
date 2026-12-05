@@ -117,6 +117,8 @@ export interface MonitoringConfig {
   allow_multi_monitor?: boolean;
   /** keep the exam window above every other window (default true) */
   always_on_top?: boolean;
+  /** the microphone is published and recorded with the session (only with require_mic) */
+  record_audio?: boolean;
   /** windows / macos / linux; empty = any */
   allowed_os?: string[];
   /** minutes offline before the server closes the attempt as absent (0 = never) */
@@ -664,9 +666,19 @@ export function verifyMobileLayout(examId: number, frame: Blob) {
   return request<{ ok: boolean; message: string; problem: string | null; skipped?: boolean }>(`/student/exams/${examId}/mobile-camera/verify`, { method: "POST", body });
 }
 
+export interface PhoneLayoutResult {
+  ok: boolean;
+  problem: string | null;
+  message: string;
+  skipped?: boolean;
+  checked_at?: string;
+}
+
 export interface MobileViewer {
   viewer: { url: string; token: string; room: string } | null;
   connected: boolean;
+  /** the latest placement check (made by the phone itself every few seconds in the lobby, or by this computer) */
+  layout?: PhoneLayoutResult | null;
 }
 
 /** Credentials to watch the student's linked phone; data is null when no phone was linked for this exam. */

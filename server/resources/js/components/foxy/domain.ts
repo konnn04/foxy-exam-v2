@@ -53,6 +53,7 @@ export const VIOLATION_LABEL: Record<string, string> = {
 /** Keys of violation `details` -> label shown to the proctor. Unknown keys are shown as they are. */
 export const DETAIL_LABEL: Record<string, string> = {
   message: 'Mô tả',
+  note: 'Ghi chú',
   client_type: 'Loại (client)',
   process: 'Tiến trình',
   title: 'Cửa sổ',
@@ -175,6 +176,6 @@ export function violationDetail(details: unknown): string {
   if (d.message) return String(d.message);
   return Object.entries(d)
     .slice(0, 2)
-    .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+    .map(([k, v]) => `${detailLabel(k)}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
     .join(' · ');
 }

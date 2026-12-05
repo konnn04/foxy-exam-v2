@@ -36,6 +36,10 @@ export interface Upright {
   setSource: (s: MediaStream, front: boolean) => void;
   /** true while the picture sent is taller than wide (the phone really stands upright) */
   portrait: () => boolean;
+  /** the turn applied to the camera frames right now (the preview shows the raw camera, its guides turn back by this) */
+  turn: () => Turn;
+  /** a JPEG of the picture as it is sent */
+  snapshot: (quality?: number) => Promise<Blob | null>;
   stop: () => void;
 }
 
@@ -49,6 +53,7 @@ export function createUpright(stance: () => Stance, fps = 12): Upright | null {
   video.playsInline = true;
   let front = false;
   let tallOut = false;
+  let lastTurn: Turn = 0;
   canvas.width = 1280;
   canvas.height = 720;
   const out = canvas.captureStream(fps);
@@ -58,6 +63,7 @@ export function createUpright(stance: () => Stance, fps = 12): Upright | null {
     const sh = video.videoHeight;
     if (!sw || !sh || video.readyState < 2) return;
     const turn = turnFor(stance(), sh > sw, front);
+    lastTurn = turn;
     const w = turn ? sh : sw;
     const h = turn ? sw : sh;
     if (canvas.width !== w) canvas.width = w;
@@ -78,6 +84,8 @@ export function createUpright(stance: () => Stance, fps = 12): Upright | null {
       void video.play().catch(() => {});
     },
     portrait: () => tallOut,
+    turn: () => lastTurn,
+    snapshot: (quality = 0.75) => new Promise((resolve) => (canvas.width > 1 ? canvas.toBlob(resolve, 'image/jpeg', quality) : resolve(null))),
     stop: () => {
       window.clearInterval(timer);
       out.getTracks().forEach((t) => t.stop());
