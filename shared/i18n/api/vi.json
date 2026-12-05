@@ -112,5 +112,6 @@
   "telemetry.op_logged": "Đã ghi nhận op log.",
   "telemetry.violation_logged": "Đã ghi nhận vi phạm.",
   "client.outdated": "Phiên bản FoxyExam Client này đã cũ. Vui lòng cập nhật lên bản :min trở lên để tiếp tục.",
+  "client.outdated_exam": "Cần cập nhật FoxyExam Client lên bản mới nhất (:latest) trước khi vào thi.",
   "identity.locked": "Khuôn mặt chưa được xác thực lại nên chưa lưu được câu trả lời. Bấm \"Xác thực lại\"."
 }
