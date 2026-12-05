@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { CheckCircle2, Compass, Loader2, Lock, MonitorOff, PowerOff, RotateCw, SwitchCamera, TriangleAlert, Video } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createUpright, stanceFromGravity, type Stance, type Upright } from '@/lib/upright-camera';
 
 type Phase = 'intro' | 'starting' | 'live' | 'ended' | 'error';
 
@@ -66,6 +67,9 @@ export default function MobileCamera({ token }: { token: string }) {
   tiltRef.current = tiltWarning;
   const movingRef = useRef(false);
   movingRef.current = moving;
+  /** the published picture, turned upright from gravity (null = browser cannot, the raw camera is sent) */
+  const upright = useRef<Upright | null>(null);
+  const stance = useRef<Stance>('portrait');
 
   const requestWakeLock = useCallback(async () => {
     try {
@@ -99,17 +103,15 @@ export default function MobileCamera({ token }: { token: string }) {
 
   // Orientation & Tilt sensor check (camera-orientation-check)
   useEffect(() => {
+    // judged on the picture that is sent, not on the screen: a phone locked in portrait but lying sideways is fine
     const checkOrientation = () => {
+      const u = upright.current;
       const v = video.current;
-      const isVideoPortrait = v && v.videoWidth > 0 && v.videoHeight > v.videoWidth;
-      const isScreenPortrait = window.innerHeight > window.innerWidth;
-      const nextPortrait = Boolean(isVideoPortrait || isScreenPortrait);
-      setPortrait(nextPortrait);
-      return nextPortrait;
+      const next = u ? u.portrait() : Boolean(v && v.videoWidth > 0 && v.videoHeight > v.videoWidth);
+      setPortrait(next);
     };
     checkOrientation();
-    window.addEventListener('resize', checkOrientation);
-    window.addEventListener('orientationchange', checkOrientation);
+    const orientTimer = window.setInterval(checkOrientation, 700);
 
     const onDeviceOrientation = (e: DeviceOrientationEvent) => {
       // beta: [-180, 180] front-to-back tilt (0 = flat on table), gamma: [-90, 90] left-to-right tilt
@@ -128,8 +130,7 @@ export default function MobileCamera({ token }: { token: string }) {
     window.addEventListener('deviceorientation', onDeviceOrientation);
 
     return () => {
-      window.removeEventListener('resize', checkOrientation);
-      window.removeEventListener('orientationchange', checkOrientation);
+      window.clearInterval(orientTimer);
       window.removeEventListener('deviceorientation', onDeviceOrientation);
     };
   }, []);
@@ -145,6 +146,8 @@ export default function MobileCamera({ token }: { token: string }) {
       const a = e.accelerationIncludingGravity;
       if (!a || a.x === null || a.y === null || a.z === null) return;
       const cur: [number, number, number] = [a.x, a.y, a.z];
+      const st = stanceFromGravity(a.x, a.y, a.z);
+      if (st) stance.current = st;
       if (last) {
         const d = Math.hypot(cur[0] - last[0], cur[1] - last[1], cur[2] - last[2]);
         level = level * 0.85 + d * 0.15;
@@ -186,6 +189,8 @@ export default function MobileCamera({ token }: { token: string }) {
     room.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
+    upright.current?.stop();
+    upright.current = null;
     void wake.current?.release().catch(() => {});
     wake.current = null;
   }, []);
@@ -204,7 +209,10 @@ export default function MobileCamera({ token }: { token: string }) {
       const ex = (await res.json()) as Exchange;
       if (!ex.livekit) throw new Error('Máy chủ chưa bật hệ thống phát hình.');
 
-      await room.current?.disconnect();
+      // forget the old room BEFORE closing it: its Disconnected event must not schedule yet another join (reconnect loop)
+      const old = room.current;
+      room.current = null;
+      await old?.disconnect();
       const r = new Room({ adaptiveStream: false, dynacast: false });
       r.on(RoomEvent.Disconnected, () => {
         if (room.current !== r || closed.current) return;
@@ -214,7 +222,7 @@ export default function MobileCamera({ token }: { token: string }) {
       await r.connect(ex.livekit.url, ex.livekit.token);
       room.current = r;
       const videoTrack = stream.current.getVideoTracks()[0];
-      await r.localParticipant.publishTrack(videoTrack, {
+      await r.localParticipant.publishTrack(upright.current?.track ?? videoTrack, {
         source: Track.Source.Camera,
         simulcast: false,
         videoEncoding: { maxBitrate: 600_000, maxFramerate: 12 },
@@ -272,22 +280,47 @@ export default function MobileCamera({ token }: { token: string }) {
       } catch {
         /* ignore */
       }
-      setPhase('starting');
+      // connected with the upright track: only the camera behind it changes, the room and the published track stay
+      const swap = isSwitch && !!upright.current && room.current?.state === 'connected';
+      if (!swap) setPhase('starting');
       setMessage('');
       closed.current = false;
       try {
         stream.current?.getTracks().forEach((t) => t.stop());
-        stream.current = await openCamera(side);
+        const cam = await openCamera(side);
+        stream.current = cam;
+        upright.current ??= createUpright(() => stance.current);
+        upright.current?.setSource(cam, side === 'user');
         if (video.current) {
-          video.current.srcObject = stream.current;
+          video.current.srcObject = upright.current?.stream ?? cam;
           await video.current.play().catch(() => {});
         }
-        stream.current.getVideoTracks()[0]?.addEventListener('ended', () => {
+        cam.getVideoTracks()[0]?.addEventListener('ended', () => {
+          if (closed.current || stream.current !== cam) return;
           sendPhoneSignal('CAMERA_ENDED');
-          setPhase('error');
-          setMessage('Camera đã bị tắt hoặc bị gián đoạn. Hãy mở lại ngay để tiếp tục thi.');
+          // the system took the camera away (rotation, another app): try to reopen it once before asking the candidate
+          window.setTimeout(() => {
+            if (closed.current || stream.current !== cam) return;
+            void openCamera(side)
+              .then((again) => {
+                stream.current = again;
+                upright.current?.setSource(again, side === 'user');
+                if (!upright.current && video.current) video.current.srcObject = again;
+                sendPhoneSignal('CAMERA_RESTORED');
+              })
+              .catch(() => {
+                setPhase('error');
+                setMessage('Camera đã bị tắt hoặc bị gián đoạn. Hãy mở lại ngay để tiếp tục thi.');
+              });
+          }, 600);
         });
         await requestWakeLock();
+        if (swap) {
+          setPhase('live');
+          const s2 = cam.getVideoTracks()[0]?.getSettings();
+          sendPhoneSignal('CAMERA_SWITCHED', { deviceId: s2?.deviceId ?? null, facingMode: s2?.facingMode ?? side });
+          return;
+        }
         await join(isSwitch);
       } catch (e) {
         setPhase('error');
