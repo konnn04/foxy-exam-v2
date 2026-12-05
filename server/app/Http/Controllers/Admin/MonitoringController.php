@@ -440,6 +440,85 @@ class MonitoringController extends Controller
         ]);
     }
 
+    /** What the candidate did with the paper: each saved answer / code draft, numbered as the candidate's app shows it. */
+    private function actionLog(ExamAttempt $attempt): array
+    {
+        $rows = \Illuminate\Support\Facades\DB::table('attempt_actions')->where('exam_attempt_id', $attempt->id)
+            ->orderBy('created_at')->orderBy('id')->limit(3000)->get();
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $numbers = [];
+        $letters = [];
+        $set = $attempt->exam?->questionSet;
+        if ($set) {
+            $qs = \App\Support\QuestionSettings::draw($set, $attempt->id)->values();
+            $used = [];
+            $n = 0;
+            foreach ($qs as $q) {
+                if (isset($used[$q->id])) {
+                    continue;
+                }
+                $group = $q->type === 'GROUP_QUESTION' ? $q : ($q->parent_id ? $qs->first(fn ($g) => $g->id === $q->parent_id && $g->type === 'GROUP_QUESTION') : null);
+                $items = $group ? $qs->where('parent_id', $group->id)->sortBy(fn ($c) => $c->order ?? 0)->values() : collect([$q]);
+                if ($group) {
+                    $used[$group->id] = true;
+                }
+                foreach ($items as $it) {
+                    $used[$it->id] = true;
+                    $numbers[$it->id] = ++$n;
+                    foreach ($it->answers->values() as $i => $a) {
+                        $letters[$a->id] = chr(65 + min($i, 25));
+                    }
+                }
+            }
+        }
+        $problems = \App\Models\ProgrammingProblem::whereIn('id', $rows->pluck('programming_problem_id')->filter()->unique())->pluck('title', 'id');
+
+        return $rows->map(function ($r) use ($numbers, $letters, $problems) {
+            $d = json_decode($r->detail ?? 'null', true) ?: [];
+
+            return [
+                't' => \Illuminate\Support\Carbon::parse($r->created_at)->toIso8601String(),
+                'kind' => $r->kind,
+                'question' => $r->classical_question_id ? ($numbers[$r->classical_question_id] ?? null) : null,
+                'problem' => $r->programming_problem_id ? ($problems[$r->programming_problem_id] ?? "#{$r->programming_problem_id}") : null,
+                'choices' => array_map(fn ($id) => $letters[$id] ?? '?', $d['ids'] ?? []),
+                'text' => $d['text'] ?? null,
+                'len' => $d['len'] ?? null,
+                'lang' => $d['lang'] ?? null,
+            ];
+        })->all();
+    }
+
+    /** The keys pressed in each op-log batch, from the virtual-key codes the app records (no case, IME letters show as ·). */
+    private function keyLog(ExamAttempt $attempt): array
+    {
+        $names = [0x08 => '⌫', 0x09 => '⇥', 0x0D => '⏎', 0x20 => ' ', 0x25 => '←', 0x26 => '↑', 0x27 => '→', 0x28 => '↓', 0x2E => '⌦',
+            0xBA => ';', 0xBB => '=', 0xBC => ',', 0xBD => '-', 0xBE => '.', 0xBF => '/', 0xC0 => '`', 0xDB => '[', 0xDC => chr(92), 0xDD => ']', 0xDE => "'", 0xE7 => '·'];
+
+        return EditOpLog::where('exam_attempt_id', $attempt->id)->whereNotNull('raw_ops_payload')
+            ->orderBy('created_at')->limit(2000)->get(['created_at', 'raw_ops_payload'])
+            ->map(function ($l) use ($names) {
+                $ops = json_decode((string) $l->raw_ops_payload, true);
+                $text = '';
+                $injected = 0;
+                foreach ((array) ($ops['keys'] ?? []) as $k) {
+                    $vk = (int) ($k[0] ?? 0);
+                    $injected += (int) ($k[2] ?? 0);
+                    $text .= match (true) {
+                        $vk >= 0x41 && $vk <= 0x5A => chr($vk + 32),
+                        $vk >= 0x30 && $vk <= 0x39 => chr($vk),
+                        $vk >= 0x60 && $vk <= 0x69 => chr($vk - 0x30),
+                        default => $names[$vk] ?? '',
+                    };
+                }
+
+                return $text === '' ? null : ['t' => $l->created_at?->toIso8601String(), 'text' => mb_substr($text, 0, 800), 'injected' => $injected];
+            })->filter()->values()->all();
+    }
+
     /** /admin/attempts/{id} — one candidate's session, violation timeline & review. */
     public function attempt(int $attemptId)
     {
@@ -490,6 +569,8 @@ class MonitoringController extends Controller
             'violations' => $violations,
             'typing' => $typing,
             'submissions' => $submissions,
+            'actions' => $this->actionLog($attempt),
+            'keylog' => $this->keyLog($attempt),
             'violationReport' => \App\Http\Controllers\ViolationReportController::formatForAdmin($existingReport),
             'reportReasonTemplates' => \App\Models\ViolationReport::REASON_TEMPLATES,
         ]);
@@ -976,6 +1057,9 @@ HTML;
                 'username' => $student?->username ?? '',
                 'email' => $student?->email,
                 'has_face_photo' => $student ? \App\Support\FaceReference::has($student) : false,
+                // enrolled in the database but the picture is gone from storage: a different problem than never enrolled
+                'face_state' => !$student || $student->face_enrolled_at === null ? 'none' : (\App\Support\FaceReference::has($student) ? 'enrolled' : 'missing_file'),
+                'face_enrolled_at' => $student?->face_enrolled_at?->toIso8601String(),
                 'total_attempts' => $totalAttempts,
                 'total_violations' => $totalViolations,
                 'enrolled_courses' => $enrolledCourses,

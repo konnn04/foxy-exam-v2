@@ -2,7 +2,7 @@ import { diag } from "./diag";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import QRCode from "qrcode";
-import { ApiError, PRECHECK_EVENT, getMobileViewer, issueMobileCamera, reportProcesses, verifyIdentity, verifyMobileLayout, type MonitoringConfig, type ViolationType } from "./api";
+import { ApiError, IDENTITY_LOCK_EVENT, PRECHECK_EVENT, getMobileViewer, issueMobileCamera, reportProcesses, verifyIdentity, verifyMobileLayout, type MonitoringConfig, type ViolationType } from "./api";
 import { getProcesses, killProcess } from "./monitor";
 import { getSession } from "./session";
 import { PhoneFeed, type PhoneState } from "./phoneFeed";
@@ -12,6 +12,7 @@ import { getLobbyMedia, releaseLobbyMedia, savePendingExam, setLobbyMedia } from
 import { LiveKitPublisher, explain, failureText, getPreferredCamera, onTrackEnded, openCamera, openMic, openScreen, stopStream } from "./media";
 import { RealtimeClient, type RtCommand, type RtStatus } from "./realtime";
 import { captureFrame, releaseEvidence, shootClip, startFrameCache } from "./evidence";
+import { flushAnswers } from "./answerQueue";
 import { clipRecorderActive, setClipLoad, startClipRecorder, stopClipRecorder } from "./clipRecorder";
 import { systemLoad } from "./sysinfo";
 import { FaceMonitor, type VisionSample } from "./vision";
@@ -180,6 +181,16 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
 
   const guard = useExamGuard(config, client);
 
+  useEffect(() => {
+    // the server refused an answer: the lock command may have been missed (app restarted, old hub), the lock shows anyway
+    const on = () => {
+      if (!active.current) return;
+      setIdLock(true);
+    };
+    window.addEventListener(IDENTITY_LOCK_EVENT, on);
+    return () => window.removeEventListener(IDENTITY_LOCK_EVENT, on);
+  }, []);
+
   const verifyIdentityNow = useCallback(async () => {
     const examId = getSession()?.exam.id;
     if (!examId) return;
@@ -194,6 +205,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       const r = await verifyIdentity(examId, frame);
       if (r.match || r.skipped) {
         setIdLock(false);
+        void flushAnswers();
         client.emit("log", { msg: "identity_unlock", similarity: r.similarity });
       } else setIdError(r.message);
     } catch (e) {
@@ -491,7 +503,8 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           const pub = new LiveKitPublisher(setMediaState);
           await pub.connect(lk);
           if (media.camera) await pub.publish("camera", media.camera);
-          if (cfgRef.current?.record_audio) {
+          // exams saved before the option existed have no record_audio: it follows the microphone then
+          if (cfgRef.current?.record_audio ?? cfgRef.current?.require_mic) {
             try {
               const mic = media.mic?.active ? media.mic : await openMic();
               setLobbyMedia({ mic });
@@ -504,6 +517,7 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           if (media.screen) {
             await pub.publish("screen", media.screen);
             await pub.publishAudio(media.screen);
+            diag(`livekit: system sound ${media.screen.getAudioTracks().length ? "published (recorded)" : "not captured by the screen share"}`);
           }
           publisher.current = pub;
         } catch (err) {

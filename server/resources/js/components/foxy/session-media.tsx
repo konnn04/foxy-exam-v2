@@ -393,6 +393,7 @@ export function SessionMedia({
   const [scrubbing, setScrubbing] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [audio, setAudio] = useState<Audio>({ volume: 0.8, muted: true });
+  const [channels, setChannels] = useState({ mic: true, sys: true });
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [clock, setClock] = useState<Clock>({ t: null, playing: false, rate: 1 });
@@ -433,7 +434,7 @@ export function SessionMedia({
   const byKind = useMemo(() => {
     const ready = items.filter((r) => r.status === 'ready' || r.status === 'recording' || r.status === 'pending_upload');
     const sort = (k: string) => ready.filter((r) => r.kind === k).sort((a, b) => (a.started_at ?? a.created_at) - (b.started_at ?? b.created_at));
-    return { camera: sort('camera'), screen: sort('screen'), camera2: sort('camera2'), audio: sort('audio') };
+    return { camera: sort('camera'), screen: sort('screen'), camera2: sort('camera2'), audio: sort('audio'), sysaudio: sort('sysaudio') };
   }, [items]);
 
   const asked = {
@@ -458,6 +459,8 @@ export function SessionMedia({
   const leadKey = shown.find((x) => x.rec?.url && x.rec.started_at && clock.t !== null && clock.t >= x.rec.started_at && (!x.rec.ended_at || clock.t <= x.rec.ended_at))?.key;
   const move = (deltaMs: number) => setClock((c) => ({ ...c, t: Math.min(to, Math.max(from, (c.t ?? from) + deltaMs)) }));
   const micRec = pick(byKind.audio, clock.t ?? atMs);
+  const sysRec = pick(byKind.sysaudio, clock.t ?? atMs);
+  const quiet = (on: boolean): Audio => (on ? audio : { ...audio, muted: true });
 
   // no video under the clock (connection lost, or a part still uploading): show it a moment, then go on to the next part
   useEffect(() => {
@@ -468,7 +471,7 @@ export function SessionMedia({
     return () => window.clearTimeout(timer);
   }, [clock.playing, clock.t, scrubbing, leadKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // the microphone has its own recording; videos are silent (the screen share may still carry system sound)
-  const soundKey: StreamKey | null = micRec ? null : shown.some((s) => s.key === 'camera') ? 'camera' : (shown[0]?.key ?? 'camera');
+  const soundKey: StreamKey | null = micRec || sysRec ? null : shown.some((s) => s.key === 'camera') ? 'camera' : (shown[0]?.key ?? 'camera');
 
   const download = async (rec: RecordingInfo) => {
     setClipError('');
@@ -571,7 +574,7 @@ export function SessionMedia({
           {mmss(position - from)} / {mmss(to - from)}
         </span>
         <span className="flex items-center gap-1">
-          <Hint text={audio.muted ? (micRec ? 'Bật tiếng (bản ghi âm micro)' : 'Bật tiếng') : 'Tắt tiếng'}>
+          <Hint text={audio.muted ? (micRec || sysRec ? `Bật tiếng (${[micRec && 'micro', sysRec && 'âm thanh máy'].filter(Boolean).join(' + ')})` : 'Bật tiếng') : 'Tắt tiếng'}>
             <button type="button" aria-label={audio.muted ? 'Bật tiếng' : 'Tắt tiếng'} className="rounded p-1 hover:bg-muted" onClick={() => setAudio((a) => ({ ...a, muted: !a.muted }))}>
               <VolumeIcon className="size-4" />
             </button>
@@ -586,6 +589,21 @@ export function SessionMedia({
             onChange={(e) => setAudio({ volume: Number(e.target.value), muted: Number(e.target.value) === 0 })}
             className="w-16 accent-primary"
           />
+          {micRec && sysRec && (
+            <>
+              {(['mic', 'sys'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={channels[k]}
+                  onClick={() => setChannels((c) => ({ ...c, [k]: !c[k] }))}
+                  className={cn('rounded-full border px-2 py-0.5 text-[11px]', channels[k] ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border text-muted-foreground line-through')}
+                >
+                  {k === 'mic' ? 'Micro' : 'Âm thanh máy'}
+                </button>
+              ))}
+            </>
+          )}
         </span>
         <select
           aria-label="Tốc độ phát"
@@ -618,7 +636,8 @@ export function SessionMedia({
 
   return (
     <div ref={containerRef} className={cn('flex flex-col gap-3', isFullscreen && 'overflow-y-auto bg-background p-4')}>
-      {micRec && !isLive && <SyncedAudio rec={micRec} clock={clock} scrubbing={scrubbing} audio={audio} />}
+      {micRec && !isLive && <SyncedAudio rec={micRec} clock={clock} scrubbing={scrubbing} audio={quiet(channels.mic)} />}
+      {sysRec && !isLive && <SyncedAudio rec={sysRec} clock={clock} scrubbing={scrubbing} audio={quiet(channels.sys)} />}
       {(running || tiles.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
           <div className="flex items-center gap-1.5">

@@ -372,6 +372,8 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 			kind = KindScreen
 		case "MICROPHONE":
 			kind = KindAudio
+		case "SCREEN_SHARE_AUDIO":
+			kind = KindSystemAudio
 		}
 		if kind == "" {
 			break
@@ -419,6 +421,8 @@ func (s *Server) startRecordingTrack(ctx context.Context, examID, attemptID, org
 		source = SourceScreen
 	case KindAudio:
 		source = SourceMicrophone
+	case KindSystemAudio:
+		source = SourceScreenAudio
 	}
 	if sid == "" {
 		sid, _ = s.eg.TrackSID(ctx, room, identity, source)
@@ -435,7 +439,7 @@ func (s *Server) startRecordingTrack(ctx context.Context, examID, attemptID, org
 	now := s.cfg.Now()
 	id := newID()
 	ext, mime := "webm", "video/webm" // track egress: VP8 copied into WebM, Opus into OGG
-	if kind == KindAudio {
+	if kind == KindAudio || kind == KindSystemAudio {
 		ext, mime = "ogg", "audio/ogg"
 	}
 	key := fmt.Sprintf("recordings/%d/%d/%s-%d.%s", examID, attemptID, kind, now.Unix(), ext)

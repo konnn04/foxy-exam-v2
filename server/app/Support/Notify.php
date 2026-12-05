@@ -20,13 +20,20 @@ final class Notify
                 'type' => $type,
                 'key' => $key,
                 'params' => $params ?: null,
-                'title' => mb_substr($title, 0, 160),
-                'body' => $body !== null ? mb_substr($body, 0, 500) : null,
+                'title' => mb_substr($title, 0, 250),
+                'body' => $body !== null ? mb_substr($body, 0, 4000) : null,
                 'url' => $url,
             ]);
         } catch (\Throwable $e) {
             report($e);
         }
+    }
+
+    /** Whoever watches this exam: its proctors and its author. */
+    public static function examStaff(\App\Models\Exam $exam, string $type, string $title, ?string $body = null, ?string $url = null, ?string $key = null, array $params = []): void
+    {
+        $exam->proctors()->pluck('users.id')->push($exam->created_by)->filter()->unique()
+            ->each(fn ($id) => self::to((int) $id, $type, $title, $body, $url, $key, $params));
     }
 
     /** Every admin and teacher of an organization. */

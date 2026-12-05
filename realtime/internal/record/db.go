@@ -23,6 +23,8 @@ const (
 	KindCamera2 = "camera2"
 	// KindAudio is the candidate's microphone (Opus, recorded on its own track next to the camera).
 	KindAudio = "audio"
+	// KindSystemAudio is the sound the candidate's computer plays (the audio of the shared screen), its own OGG file.
+	KindSystemAudio = "sysaudio"
 
 	StatusRecording     = "recording"
 	StatusPendingUpload = "pending_upload"

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EditOpLog;
 use App\Models\ExamAttempt;
 use App\Models\Violation;
+use App\Support\IdentityCheck;
 use App\Support\Risk;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -178,6 +179,11 @@ class EventsController extends Controller
 
         foreach ($idLocks as $attempt) {
             IdentityCheck::forget($attempt->exam, $attempt->user);
+            IdentityCheck::lock($attempt);
+            $name = $attempt->user?->name ?? "#{$attempt->id}";
+            \App\Support\Notify::examStaff($attempt->exam, 'identity', "Khuôn mặt không khớp: {$name}",
+                "{$attempt->exam->title} · bài làm đã bị che tới khi thí sinh xác thực lại khuôn mặt", "/admin/attempts/{$attempt->id}",
+                'identity_mismatch', ['name' => $name, 'exam' => $attempt->exam->title]);
             app(\App\Services\Realtime::class)->signal($attempt, ['command' => ['id' => 'idlock-' . bin2hex(random_bytes(4)), 'type' => 'ID_LOCK']]);
         }
 

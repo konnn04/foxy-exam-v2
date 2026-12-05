@@ -34,6 +34,7 @@ import { ViolationDrawer } from '@/components/foxy/violation-drawer';
 import { aiLockText, type AiLock } from '@/components/foxy/exam-form';
 import { useLiveRoom } from '@/hooks/use-live-room';
 import { useMore } from '@/hooks/use-more';
+import { ActivityLog, LOG_MODES, type ActionRow, type KeyRow, type LogMode } from '@/components/foxy/activity-log';
 import { useDialog } from '@/components/foxy/dialogs';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -91,6 +92,8 @@ interface Props {
   violations: ViolationRow[];
   typing: { t: string | null; keys: number; pastes: number; clicks?: number; cpu?: number | null; ram?: number | null }[];
   submissions: { id: number; status: string; t: string | null }[];
+  actions?: ActionRow[];
+  keylog?: KeyRow[];
   violationReport?: ViolationReportPayload | null;
   reportReasonTemplates?: Record<string, string>;
 }
@@ -166,7 +169,7 @@ function usePanelWidth() {
   return { width, setWidth, fold: () => setWidth(0), unfold: () => setWidth(last.current), drag };
 }
 
-export default function AttemptShow({ user, teams, attempt, violations, typing, submissions, violationReport, reportReasonTemplates }: Props) {
+export default function AttemptShow({ user, teams, attempt, violations, typing, submissions, actions = [], keylog = [], violationReport, reportReasonTemplates }: Props) {
   const initialId = useMemo(() => {
     // nothing is opened by default: the detail (and its pictures) shows only for a violation the reviewer picks
     const q = typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('violation')) : 0;
@@ -188,6 +191,7 @@ export default function AttemptShow({ user, teams, attempt, violations, typing, 
   const [copiedLink, setCopiedLink] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [sevFilter, setSevFilter] = useState<SevFilter>('all');
+  const [logMode, setLogMode] = useState<LogMode>('violations');
   const [seek, setSeek] = useState<{ t: number; n: number } | null>(null);
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [manual, setManual] = useState<{ open: boolean; at: number | null }>({ open: false, at: null });
@@ -204,7 +208,7 @@ export default function AttemptShow({ user, teams, attempt, violations, typing, 
       return;
     }
     lastSignature.current = signature;
-    router.reload({ only: ['attempt', 'violations', 'typing', 'submissions'] });
+    router.reload({ only: ['attempt', 'violations', 'typing', 'submissions', 'actions', 'keylog'] });
   }, [signature]);
   const voided = attempt.voided_at !== null;
 
@@ -466,7 +470,18 @@ export default function AttemptShow({ user, teams, attempt, violations, typing, 
             />
             <div className="flex shrink-0 flex-col gap-2.5 border-b border-border px-4 py-3">
               <div className="flex items-center gap-2">
-                <span className="font-semibold">Vi phạm</span>
+                <select
+                  aria-label="Nội dung nhật ký"
+                  value={logMode}
+                  onChange={(e) => setLogMode(e.target.value as LogMode)}
+                  className="-ml-1 cursor-pointer rounded-md border border-transparent bg-transparent py-0.5 pr-1 pl-1 font-semibold hover:border-border focus-visible:border-ring focus-visible:outline-none"
+                >
+                  {LOG_MODES.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
                 <span className="font-mono text-xs text-muted-foreground">
                   {violations.length}
                   {groups.length !== violations.length && ` · ${groups.length} nhóm`}
@@ -484,7 +499,7 @@ export default function AttemptShow({ user, teams, attempt, violations, typing, 
                 </Hint>
               </div>
 
-              {violations.length > 0 && (
+              {logMode === 'violations' && violations.length > 0 && (
                 <>
                   <div className="flex h-1.5 overflow-hidden rounded-full bg-muted">
                     {SEV_FILTERS.map((f) => (
@@ -575,12 +590,23 @@ export default function AttemptShow({ user, teams, attempt, violations, typing, 
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {violations.length === 0 && (
+              {logMode !== 'violations' && (
+                <ActivityLog
+                  mode={logMode}
+                  startedAt={attempt.started_at}
+                  actions={actions}
+                  keylog={keylog}
+                  submissions={submissions}
+                  violations={violations}
+                  onSeek={(iso) => seekTo(new Date(iso).getTime())}
+                />
+              )}
+              {logMode === 'violations' && violations.length === 0 && (
                 <p className="flex items-center gap-2 px-4 py-6 text-[13px] text-muted-foreground">
                   <ShieldCheck className="size-4 text-success-fg" /> Phiên thi không ghi nhận vi phạm nào.
                 </p>
               )}
-              {listed.slice(0, more.count).map((g) => {
+              {logMode === 'violations' && listed.slice(0, more.count).map((g) => {
                 const v = g.head;
                 const sev = severityOf(v.severity);
                 const reviewed = g.rows.every((x) => x.is_reviewed);
@@ -616,14 +642,14 @@ export default function AttemptShow({ user, teams, attempt, violations, typing, 
                   </div>
                 );
               })}
-              {listed.length === 0 && violations.length > 0 && <p className="px-4 py-6 text-center text-xs text-muted-foreground">Không có vi phạm ở mức này.</p>}
-              {more.hasMore && (
+              {logMode === 'violations' && listed.length === 0 && violations.length > 0 && <p className="px-4 py-6 text-center text-xs text-muted-foreground">Không có vi phạm ở mức này.</p>}
+              {logMode === 'violations' && more.hasMore && (
                 <div ref={more.sentinel} className="py-3 text-center text-xs text-muted-foreground">
                   Đang tải thêm…
                 </div>
               )}
             </div>
-            {!selGroup && violations.length > 0 && (
+            {logMode === 'violations' && !selGroup && violations.length > 0 && (
               <p className="flex shrink-0 items-center gap-1.5 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
                 <ListChecks className="size-3.5" /> Chọn một vi phạm để xem minh chứng và duyệt.
               </p>

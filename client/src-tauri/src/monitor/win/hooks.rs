@@ -39,6 +39,12 @@ static BLOCK_SHORTCUTS: AtomicBool = AtomicBool::new(false);
 static KEYLOG: Mutex<VecDeque<KeyEvent>> = Mutex::new(VecDeque::new());
 static INJECTED_COUNT: AtomicU32 = AtomicU32::new(0);
 static INJECTED_WINDOW: AtomicU64 = AtomicU64::new(0);
+/// Last key pressed on a real keyboard (ms): Vietnamese input methods answer it within a few ms.
+static LAST_PHYSICAL: AtomicU64 = AtomicU64::new(0);
+/// VK_PACKET: a Unicode character sent with SendInput(KEYEVENTF_UNICODE).
+const VK_PACKET_CODE: u32 = 0xE7;
+const VK_BACK_CODE: u32 = 0x08;
+const IME_WINDOW_MS: u64 = 300;
 static THREAD: Mutex<Option<(u32, JoinHandle<()>)>> = Mutex::new(None);
 
 pub fn start_hooks(app: AppHandle, foreground: bool, keyboard: bool, block: bool) -> Result<(), String> {
@@ -171,10 +177,19 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
     let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
     let msg = wparam.0 as u32;
     let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
-    let injected = kb.flags.0 & LLKHF_INJECTED.0 != 0;
+    let raw_injected = kb.flags.0 & LLKHF_INJECTED.0 != 0;
     let alt = kb.flags.0 & LLKHF_ALTDOWN.0 != 0;
     let vk = kb.vkCode;
     let t = now_ms();
+    if down && !raw_injected {
+        LAST_PHYSICAL.store(t, Ordering::Relaxed);
+    }
+    // UniKey, EVKey, OpenKey...: a real key press is answered right away with injected Backspaces and Unicode
+    // characters (Telex "aa" -> Backspace + "â"). That is typing, not a program typing on its own.
+    let ime = raw_injected
+        && (vk == VK_PACKET_CODE || vk == VK_BACK_CODE)
+        && t.saturating_sub(LAST_PHYSICAL.load(Ordering::Relaxed)) <= IME_WINDOW_MS;
+    let injected = raw_injected && !ime;
 
     let foreign = {
         let mut pid = 0u32;
