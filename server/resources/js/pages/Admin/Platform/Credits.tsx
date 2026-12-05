@@ -3,16 +3,15 @@ import { router } from '@inertiajs/react';
 import { Coins, Loader2, Settings2 } from 'lucide-react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { type TeamItem } from '@/components/team-switcher';
-import { Field, FxButton, FxInput, FxSelect, IconButton, Meter, Modal, PageHeader, Panel, PanelTitle, Pill, Segmented, Switch } from '@/components/foxy/ui';
+import { Field, FxButton, FxInput, FxSelect, IconButton, Modal, PageHeader, Panel, PanelTitle, Pill, Segmented, Switch } from '@/components/foxy/ui';
 import { FxList, NameCell, useServerQuery } from '@/components/foxy/fx-list';
-import { CreditLedger } from '@/components/foxy/credit-ledger';
+import { CreditLedger, CreditUsage } from '@/components/foxy/credit-ledger';
 import { useDialog } from '@/components/foxy/dialogs';
 import { PLAN_TONE } from '@/components/foxy/domain';
 import { headers, readJson } from '@/components/foxy/ai-shared';
 import { formatDate } from '@/lib/datetime';
 import type { LedgerPage } from '@/types/admin';
 import type { ListMeta } from '@/components/admin/tabs/organizations-tab';
-import { cn } from '@/lib/utils';
 
 interface OrgRow {
   id: number;
@@ -40,13 +39,9 @@ interface PlanOption {
 }
 
 function Balance({ value, allowance }: { value: number; allowance: number }) {
-  const low = value === 0 || (allowance > 0 && value < allowance * 0.2);
   return (
-    <div className="flex flex-col gap-1 pr-3">
-      <span className={cn('font-mono text-[13px] tabular-nums', low && 'text-danger-fg')}>
-        {value.toLocaleString('vi-VN')} <span className="text-muted-foreground">/ {allowance.toLocaleString('vi-VN')}</span>
-      </span>
-      <Meter value={allowance ? Math.min(100, (value / allowance) * 100) : 0} />
+    <div className="pr-3">
+      <CreditUsage left={value} allowance={allowance} size="sm" />
     </div>
   );
 }

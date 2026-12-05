@@ -258,11 +258,12 @@ export function StatTile({
 }
 
 /** Thin progress bar; turns red above 85% like the quota bars in the design. */
-export function Meter({ value, max = 100, className }: { value: number; max?: number; className?: string }) {
+/** `graded`: green -> orange (60%) -> red (85%), for how much of an allowance is used. */
+export function Meter({ value, max = 100, className, graded }: { value: number; max?: number; className?: string; graded?: boolean }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
   return (
     <div className={cn('h-1.5 overflow-hidden rounded-full bg-muted', className)}>
-      <div className={cn('h-full rounded-full', pct > 85 ? 'bg-danger' : 'bg-primary')} style={{ width: `${pct}%` }} />
+      <div className={cn('h-full rounded-full', pct >= 85 ? 'bg-danger' : graded ? (pct >= 60 ? 'bg-warning' : 'bg-success') : 'bg-primary')} style={{ width: `${pct}%` }} />
     </div>
   );
 }
