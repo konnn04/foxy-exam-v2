@@ -325,7 +325,7 @@ class DashboardController extends Controller
     /** Organizations an invoice can be issued to, with the plan each one is on now. */
     private function invoiceOrgs(): array
     {
-        return Organization::with('activeSubscription:id,organization_id,plan_id')->orderBy('name')->get(['id', 'name', 'code'])
+        return Organization::with('activeSubscription')->orderBy('name')->get(['id', 'name', 'code'])
             ->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'code' => $o->code, 'plan_id' => $o->activeSubscription?->plan_id])
             ->all();
     }
