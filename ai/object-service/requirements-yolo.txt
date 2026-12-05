@@ -1,0 +1,4 @@
+# OPTIONAL. Ultralytics YOLO is AGPL-3.0: shipping it inside a commercial product requires either releasing the
+# product's source under the AGPL or buying an Ultralytics Enterprise licence. Installed only with
+# `docker build --build-arg YOLO=1` (see ai/README.md); the torchvision models (BSD-3-Clause) need nothing extra.
+ultralytics>=8.3

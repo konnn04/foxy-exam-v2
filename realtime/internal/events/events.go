@@ -147,6 +147,9 @@ type Command struct {
 	// CLIP: the violation the candidate's rolling recorder should cut a clip for (found by type + time)
 	ViolationType string `json:"violation_type,omitempty"`
 	ViolationAt   int64  `json:"violation_at,omitempty"` // unix ms
+	// AI_LOCK / AI_UNLOCK: what the agent sees, and on which camera ("camera" | "phone")
+	Labels []string `json:"labels,omitempty"`
+	Source string   `json:"source,omitempty"`
 }
 
 // CommandTypes are the commands the core may send to a candidate (signed internal call).
@@ -154,6 +157,34 @@ var CommandTypes = map[string]bool{
 	"WARN": true, "PAUSE": true, "RESUME": true, "FORCE_END": true, "CHAT": true,
 	"REQ_PROCESSES": true, "KILL_PROCESS": true,
 	"CLIP": true, // a server-side detector (AI agent) found a violation: cut the client's buffered clip now
+	// a prohibited object is in view: cover the paper until AI_UNLOCK (refreshed while it lasts)
+	"AI_LOCK": true, "AI_UNLOCK": true,
+}
+
+// ValidCommand checks a command from the core: a known type, an id, and fields within bounds.
+func ValidCommand(c Command) bool {
+	if !CommandTypes[c.Type] || c.ID == "" || len(c.ID) > 64 || len(c.Message) > 1200 || len(c.Name) > 260 || len(c.ViolationType) > 64 {
+		return false
+	}
+	if c.Type == "AI_LOCK" || c.Type == "AI_UNLOCK" {
+		if c.Source != "camera" && c.Source != "phone" {
+			return false
+		}
+		if c.Type == "AI_LOCK" && len(c.Labels) == 0 {
+			return false
+		}
+	} else if c.Source != "" || len(c.Labels) > 0 {
+		return false
+	}
+	if len(c.Labels) > 10 {
+		return false
+	}
+	for _, l := range c.Labels {
+		if l == "" || len(l) > 40 {
+			return false
+		}
+	}
+	return true
 }
 
 // HubCommandTypes are the ones a proctor may send straight through the hub; the rest go through the core,

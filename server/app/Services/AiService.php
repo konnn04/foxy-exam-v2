@@ -138,6 +138,40 @@ class AiService
         return static::call('ai_objects', '/v1/detect', ['frame' => $frame], ['min_score' => $minScore]);
     }
 
+    /** The object service's /health (device, loaded / available models); null when it is not configured or not answering. */
+    public static function objectHealth(): ?array
+    {
+        $base = rtrim((string) config('services.ai_objects.url'), '/');
+        if ($base === '') {
+            return null;
+        }
+        try {
+            $res = Http::timeout((float) config('services.ai_worker.timeout', 2.0))->get("{$base}/health");
+
+            return $res->successful() && is_array($res->json()) ? $res->json() : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Makes `model` the object service's default and loads it now, after the response (weights may download first). */
+    public static function warmObjectModel(string $model): void
+    {
+        $base = rtrim((string) config('services.ai_objects.url'), '/');
+        if ($base === '') {
+            return;
+        }
+        \Illuminate\Support\defer(function () use ($base, $model) {
+            try {
+                Http::connectTimeout(2)->timeout(120)->acceptJson()
+                    ->withHeaders(array_filter(['X-AI-Token' => (string) config('services.ai_objects.token')]))
+                    ->post($base . '/v1/model', ['model' => $model, 'preload' => true]);
+            } catch (Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('object model warm-up failed', ['model' => $model, 'error' => $e->getMessage()]);
+            }
+        });
+    }
+
     /**
      * Lấy chuỗi trạng thái chi tiết của máy chủ AI ('ONLINE', 'OFFLINE', 'UNCONFIGURED').
      */
@@ -189,6 +223,34 @@ class AiService
      * 
      * @return array{required: bool, available: bool, status: string, message: string}
      */
+    /**
+     * Tells the supervisor agent to join the candidate's exam room (and phone room) right away instead of waiting
+     * for its periodic room scan. Runs after the response is sent; a missing or slow agent never delays a candidate.
+     */
+    public static function wakeAgent(\App\Models\ExamAttempt $attempt, Exam $exam): void
+    {
+        $cfg = $exam->monitoring_config ?? [];
+        $base = rtrim((string) config('services.ai_agent.url'), '/');
+        if ($base === '' || !(!empty($cfg['ai_identity']) || !empty($cfg['ai_objects']) || !empty($cfg['extra_camera_objects']))) {
+            return;
+        }
+        $payload = [
+            'exam_id' => $exam->id,
+            'user_id' => $attempt->user_id,
+            'attempt_id' => $attempt->id,
+            'phone' => ($cfg['extra_camera'] ?? 'off') !== 'off',
+        ];
+        \Illuminate\Support\defer(function () use ($base, $payload) {
+            try {
+                Http::connectTimeout(2)->timeout(3)->acceptJson()
+                    ->withHeaders(array_filter(['X-AI-Token' => (string) config('services.ai_agent.token')]))
+                    ->post($base . '/v1/watch', $payload);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('AI agent wake-up failed', ['error' => $e->getMessage()]);
+            }
+        });
+    }
+
     public static function checkExamRequirement(Exam $exam): array
     {
         // AI_ENFORCE=false: the AI worker is not deployed (yet) - never block candidates because of it

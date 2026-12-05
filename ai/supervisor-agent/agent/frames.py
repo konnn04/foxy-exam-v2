@@ -52,14 +52,19 @@ def annotate_boxes(jpeg: bytes, detections: Sequence[dict[str, Any]], quality: i
 
 
 class Throttle:
-    """Lets `fps` frames per second through, whatever the video's own frame rate is."""
+    """Lets `fps` frames per second through, whatever the video's own frame rate is. `slack` (0..1) accepts a frame
+    that comes that fraction of a gap early: a per-check gate behind a sampler at the same rate must not skip on jitter."""
 
-    def __init__(self, fps: float):
+    def __init__(self, fps: float, slack: float = 0.0):
         self.gap = 1.0 / fps
+        self.slack = slack
         self.last = float("-inf")
 
+    def set_fps(self, fps: float) -> None:
+        self.gap = 1.0 / max(fps, 1e-3)
+
     def allow(self, now: float) -> bool:
-        if now - self.last >= self.gap:
+        if now - self.last >= self.gap * (1.0 - self.slack):
             self.last = now
             return True
         return False

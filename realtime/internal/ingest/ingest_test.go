@@ -340,3 +340,46 @@ func TestTheCoreCanAskForAClipAndForProcesses(t *testing.T) {
 		t.Fatalf("kill fields lost: %+v", kill)
 	}
 }
+
+func TestTheAgentObjectLockReachesTheCandidateInOrder(t *testing.T) {
+	clock := time.Now()
+	e := setup(t, func(c *Config) {
+		c.Now = func() time.Time { clock = clock.Add(time.Millisecond); return clock }
+	})
+	tok := candidate(5, 2)
+	post(e.h, tok, map[string]any{"events": []any{ev(1, "hb", map[string]any{})}})
+	signed := func(body string) int {
+		raw := []byte(body)
+		ts, sig := auth.SignBody(intSecret, raw, time.Now())
+		req := httptest.NewRequest("POST", "/internal/v1/signal", bytes.NewReader(raw))
+		req.Header.Set(auth.HeaderTimestamp, ts)
+		req.Header.Set(auth.HeaderSignature, sig)
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	// the ids sort the wrong way round on purpose: delivery follows the time they were queued
+	if c := signed(`{"attempt_id":5,"exam_id":2,"command":{"id":"z-lock","type":"AI_LOCK","labels":["cell phone"],"source":"phone","message":"Cất điện thoại"}}`); c != 200 {
+		t.Fatalf("lock command: %d", c)
+	}
+	if c := signed(`{"attempt_id":5,"exam_id":2,"command":{"id":"a-unlock","type":"AI_UNLOCK","source":"phone"}}`); c != 200 {
+		t.Fatalf("unlock command: %d", c)
+	}
+	for _, bad := range []string{
+		`{"attempt_id":5,"exam_id":2,"command":{"id":"b1","type":"AI_LOCK","labels":["book"]}}`,
+		`{"attempt_id":5,"exam_id":2,"command":{"id":"b2","type":"AI_LOCK","source":"camera"}}`,
+		`{"attempt_id":5,"exam_id":2,"command":{"id":"b3","type":"AI_LOCK","source":"screen","labels":["book"]}}`,
+		`{"attempt_id":5,"exam_id":2,"command":{"id":"b4","type":"WARN","source":"camera","labels":["book"]}}`,
+	} {
+		if c := signed(bad); c != 400 {
+			t.Fatalf("%s must be refused, got %d", bad, c)
+		}
+	}
+	r := decode(t, post(e.h, tok, map[string]any{"events": []any{ev(2, "hb", map[string]any{})}}))
+	if len(r.Commands) != 2 || r.Commands[0].Type != "AI_LOCK" || r.Commands[1].Type != "AI_UNLOCK" {
+		t.Fatalf("lock then unlock expected: %+v", r.Commands)
+	}
+	if lock := r.Commands[0]; lock.Source != "phone" || len(lock.Labels) != 1 || lock.Labels[0] != "cell phone" || lock.Message != "Cất điện thoại" {
+		t.Fatalf("lock fields lost: %+v", lock)
+	}
+}

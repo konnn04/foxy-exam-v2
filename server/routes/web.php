@@ -2078,6 +2078,8 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/platform/ai', [\App\Http\Controllers\Admin\PlatformAiController::class, 'show']);
     Route::post('/platform/ai', [\App\Http\Controllers\Admin\PlatformAiController::class, 'update']);
     Route::post('/platform/ai/test', [\App\Http\Controllers\Admin\PlatformAiController::class, 'test'])->middleware('throttle:5,1');
+    Route::get('/platform/ai-tuning', [\App\Http\Controllers\Admin\PlatformAiTuningController::class, 'show']);
+    Route::post('/platform/ai-tuning', [\App\Http\Controllers\Admin\PlatformAiTuningController::class, 'update']);
     Route::get('/platform/credits', [\App\Http\Controllers\Admin\PlatformCreditsController::class, 'index']);
     Route::get('/platform/credits/{id}', [\App\Http\Controllers\Admin\PlatformCreditsController::class, 'show'])->whereNumber('id');
     Route::post('/platform/credits/{id}/adjust', [\App\Http\Controllers\Admin\PlatformCreditsController::class, 'adjust'])->whereNumber('id');

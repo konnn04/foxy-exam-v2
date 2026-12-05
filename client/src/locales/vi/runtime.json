@@ -117,5 +117,18 @@
   "violation.VIRTUAL_CAMERA": "Dùng camera ảo",
   "violation.REMOTE_SESSION": "Điều khiển từ xa (Remote Desktop)",
   "violation.IP_CHANGED": "Đổi địa chỉ IP / mạng giữa giờ thi",
-  "violation.DEVICE_RESTARTED": "Khởi động lại máy / mở lại app giữa giờ thi"
+  "violation.DEVICE_RESTARTED": "Khởi động lại máy / mở lại app giữa giờ thi",
+  "shell.aiLockTitle": "Bài thi đang bị khoá",
+  "shell.aiLockText": "Phát hiện vật bị cấm trong khung hình: {labels}. Hãy cất đi để tiếp tục làm bài.",
+  "shell.aiLockHint": "Bài làm tự mở lại vài giây sau khi vật được cất đi. Đồng hồ làm bài vẫn chạy.",
+  "object.cell_phone": "điện thoại",
+  "object.laptop": "laptop",
+  "object.book": "sách, tài liệu",
+  "object.remote": "điều khiển",
+  "object.tv": "màn hình / TV",
+  "object.keyboard": "bàn phím rời",
+  "object.mouse": "chuột",
+  "object.backpack": "ba lô",
+  "object.handbag": "túi xách",
+  "object.scissors": "kéo"
 }

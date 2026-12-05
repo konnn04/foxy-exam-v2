@@ -1,4 +1,5 @@
 import { ApiError, getRealtimeSession, type RealtimeSession } from "./api";
+import { setMediaProfile } from "./media";
 import { bypass } from "./dev";
 
 /**
@@ -17,7 +18,7 @@ export type RtEventType = "hb" | "violation" | "oplog" | "log" | "cmd_ack";
 
 export interface RtCommand {
   id: string;
-  type: "WARN" | "PAUSE" | "RESUME" | "FORCE_END" | "CHAT" | "REQ_PROCESSES" | "KILL_PROCESS" | "CLIP";
+  type: "WARN" | "PAUSE" | "RESUME" | "FORCE_END" | "CHAT" | "REQ_PROCESSES" | "KILL_PROCESS" | "CLIP" | "AI_LOCK" | "AI_UNLOCK";
   message?: string;
   pid?: number;
   name?: string;
@@ -25,6 +26,9 @@ export interface RtCommand {
   /** CLIP: a server-side detector (AI) found this violation; cut the buffered clip around it */
   violation_type?: string;
   violation_at?: number;
+  /** AI_LOCK / AI_UNLOCK: the prohibited objects the AI sees, and on which camera */
+  labels?: string[];
+  source?: "camera" | "phone";
 }
 
 export interface HeartbeatState {
@@ -134,6 +138,7 @@ export class RealtimeClient {
     try {
       const res = await getRealtimeSession(this.attemptId);
       this.session = res.data;
+      if (res.data.media) setMediaProfile(res.data.media);
       this.nextFlushMs = res.data.ingest.flush_interval_ms || 1000;
       this.handlers.onSession?.(res.data);
       return true;

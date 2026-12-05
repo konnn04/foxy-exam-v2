@@ -117,5 +117,18 @@
   "violation.VIRTUAL_CAMERA": "Virtual camera in use",
   "violation.REMOTE_SESSION": "Remote control (Remote Desktop)",
   "violation.IP_CHANGED": "Network / IP address changed",
-  "violation.DEVICE_RESTARTED": "Machine restarted / app reopened during the exam"
+  "violation.DEVICE_RESTARTED": "Machine restarted / app reopened during the exam",
+  "shell.aiLockTitle": "Your exam is locked",
+  "shell.aiLockText": "A prohibited object is in view: {labels}. Put it away to continue.",
+  "shell.aiLockHint": "The paper reopens a few seconds after the object is gone. The exam clock keeps running.",
+  "object.cell_phone": "phone",
+  "object.laptop": "laptop",
+  "object.book": "book or notes",
+  "object.remote": "remote control",
+  "object.tv": "screen / TV",
+  "object.keyboard": "external keyboard",
+  "object.mouse": "mouse",
+  "object.backpack": "backpack",
+  "object.handbag": "handbag",
+  "object.scissors": "scissors"
 }

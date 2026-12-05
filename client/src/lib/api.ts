@@ -777,6 +777,22 @@ export function reportViolation(input: {
 // Exam detail (lobby) + realtime session
 // ---------------------------------------------------------------------------
 
+/** Camera / screen quality chosen by the platform (/admin/platform/ai-tuning); older servers do not send it. */
+export interface MediaTrackProfile {
+  width: number;
+  height: number;
+  fps: number;
+  /** bits per second */
+  max_bitrate: number;
+  content_hint: "motion" | "detail" | "text";
+  degradation: RTCDegradationPreference;
+}
+export interface MediaProfile {
+  camera: MediaTrackProfile;
+  screen: MediaTrackProfile;
+  simulcast: boolean;
+}
+
 export interface ExamDetail {
   id: number;
   title: string;
@@ -792,6 +808,7 @@ export interface ExamDetail {
   ai_service: { required: boolean; available: boolean; status: string; message: string };
   course: { id: number | null; name: string | null; code: string | null };
   latest_attempt: { id: number; status: string } | null;
+  media?: MediaProfile;
 }
 
 export function getExam(examId: number): Promise<ApiEnvelope<ExamDetail>> {
@@ -815,6 +832,7 @@ export interface RealtimeSession {
   };
   evidence: { presign_url: string; commit_url: string; allowed_content_types: string[] };
   livekit: { url: string; room: string; identity: string; token: string } | null;
+  media?: MediaProfile;
 }
 
 /** 503 + `error_code: "REALTIME_DISABLED"` when the server runs without the realtime plane. */

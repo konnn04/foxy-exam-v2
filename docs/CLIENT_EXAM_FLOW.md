@@ -18,7 +18,8 @@ Dashboard ──pick exam──▶ exam window (lobby) ──"Bắt đầu"─�
      token refresh on 401, server-driven `next_flush_ms`. If the server has no realtime plane (`REALTIME_DISABLED`) or the DEV bypass
      `realtime` is on, violations / op-logs use the plain REST endpoints.
    * LiveKit: the camera / screen captured in the lobby are published to the exam room (`lib/media.ts`); the record service starts
-     egress by itself. A capture that stops mid-exam is reported as a violation and flips `camera` / `screen` in the heartbeat.
+     egress by itself. Resolution, frame rate, bitrate and simulcast follow the `media` profile of the exam detail / realtime
+     session (platform setting, SYSTEM_GUIDE §16.7), remembered in localStorage. A capture that stops mid-exam is reported as a violation and flips `camera` / `screen` in the heartbeat.
    * Proctor commands arrive on the batch response: `WARN` → banner, `PAUSE` / `RESUME` → paper covered / uncovered,
      `FORCE_END` or `end: true` → the attempt is closed server-side and the window returns to the dashboard.
 5. **Question types** (`windows/ExamClassic.tsx`): single / multiple choice, true-false, fill-in-the-blank (`[1] [2]` markers become inputs,

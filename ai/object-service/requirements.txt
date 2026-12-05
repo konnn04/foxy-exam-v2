@@ -1,7 +1,9 @@
-fastapi>=0.115
+fastapi==0.165.0
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9
 pillow>=10
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.3
 torchvision>=0.18
+# fastapi 0.165.1 with opentelemetry-api 1.46 crashes every request (telemetry get_logger signature)
+opentelemetry-api==1.45.2

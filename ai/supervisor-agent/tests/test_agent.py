@@ -10,7 +10,8 @@ from agent.clients import AI, AttemptInfo, Core, best_similarity
 from agent.config import Config
 from agent.frames import Throttle, annotate_boxes, to_jpeg
 from agent.pipeline import Pipeline
-from agent.rules import IdentityRule, MultiPersonRule, ObjectRule, PhoneDriftRule
+from agent.rules import IdentityRule, MultiPersonRule, ObjectRule, PhoneDriftRule, Presence
+from agent.settings import AgentSettings
 from agent.signing import SIGNATURE, TIMESTAMP, sign
 from agent.supervisor import classify, watched_room
 
@@ -107,6 +108,7 @@ async def test_core_calls_are_signed_and_violations_carry_their_evidence():
 class FakeCore:
     def __init__(self):
         self.violations: list[tuple] = []
+        self.locks: list[tuple] = []
         self.uploads = 0
         self.embeddings: list[np.ndarray] = []
 
@@ -122,6 +124,10 @@ class FakeCore:
 
     async def violation(self, inf, vtype, severity, details, evidence_id, now):
         self.violations.append((vtype, severity, details, evidence_id))
+        return True
+
+    async def object_lock(self, inf, locked, labels, source):
+        self.locks.append((locked, labels, source))
         return True
 
 
@@ -146,10 +152,13 @@ class FakeAI:
         return self.embeddings.pop(0) if self.embeddings else (1, np.asarray([1.0, 0.0]))
 
 
-def pipeline(**o):
+EVERY_FRAME = AgentSettings(face_fps=1.0, object_fps=1.0, phone_fps=1.0)  # these tests feed one frame per second
+
+
+def pipeline(settings: AgentSettings = EVERY_FRAME, **o):
     core, ai = FakeCore(), FakeAI()
     clock = [0.0]
-    p = Pipeline(core, ai, clock=lambda: clock[0])  # type: ignore[arg-type]
+    p = Pipeline(core, ai, clock=lambda: clock[0], settings=lambda: settings)  # type: ignore[arg-type]
     inf = info(**o)
 
     async def resolve():
@@ -347,3 +356,149 @@ def test_health_and_webhook_authentication():
     assert c.post("/webhook", content=body, headers=_signed_webhook(body)).status_code == 200
     tampered = body.replace("exam-2", "exam-3")
     assert c.post("/webhook", content=tampered, headers=_signed_webhook(body)).status_code == 401
+
+
+def test_the_core_wakes_the_agent_with_the_shared_token():
+    from fastapi.testclient import TestClient
+
+    from agent.main import create_app
+
+    c = TestClient(create_app(CFG))
+    body = {"exam_id": 2, "user_id": 3, "attempt_id": 7, "phone": True}
+    assert c.post("/v1/watch", json=body).status_code == 401
+    assert c.post("/v1/watch", json=body, headers={"X-AI-Token": "wrong"}).status_code == 401
+    assert c.post("/v1/watch", json={"user_id": 3}, headers={"X-AI-Token": "tok"}).status_code == 422
+    r = c.post("/v1/watch", json=body, headers={"X-AI-Token": "tok"})
+    assert r.status_code == 200 and r.json()["rooms"] == ["exam-2", "cam2-3-2"]
+    assert c.post("/v1/watch", json={"exam_id": 2, "user_id": 3}, headers={"X-AI-Token": "tok"}).json()["rooms"] == ["exam-2"]
+
+
+# ---------------------------------------------------------------- the paper lock while an object is in view
+
+def test_presence_locks_after_two_of_three_frames_and_unlocks_after_three_clear_frames():
+    p = Presence()
+    assert p.update({"cell phone"}, 0) is None
+    assert p.update(set(), 1) is None
+    assert p.update({"cell phone"}, 2) == "lock" and p.labels == {"cell phone"}
+    assert p.update(set(), 3) is None and p.update({"cell phone"}, 4) is None, "one empty frame is a glitch, not the object leaving"
+    assert [p.update(set(), t) for t in (5, 6)] == [None, None]
+    assert p.update(set(), 7) == "unlock" and not p.present
+    assert p.update({"cell phone"}, 8) is None, "a new episode needs the same evidence again"
+
+
+def test_presence_refreshes_while_the_object_stays_and_adds_new_labels():
+    p = Presence(refresh=15)
+    p.update({"book"}, 0)
+    assert p.update({"book"}, 1) == "lock"
+    assert [p.update({"book"}, t) for t in range(2, 16)] == [None] * 14
+    assert p.update({"book"}, 16) == "refresh"
+    assert p.update({"book", "cell phone"}, 17) == "lock" and p.labels == {"book", "cell phone"}
+    assert p.update({"book"}, 18) is None
+
+
+def test_presence_unlocks_on_time_when_frames_are_sparse_and_goes_stale_without_frames():
+    p = Presence(clear_seconds=5, silence=10)
+    p.update({"book"}, 0)
+    p.update({"book"}, 5)
+    assert p.present
+    assert p.update(set(), 10) == "unlock", "frames 5 s apart: the first empty one after 5 s clears the lock"
+
+    q = Presence(silence=10)
+    q.update({"book"}, 0)
+    q.update({"book"}, 1)
+    assert not q.stale(9) and q.stale(11)
+
+
+@pytest.mark.asyncio
+async def test_the_paper_is_locked_while_the_object_stays_and_the_violation_is_raised_once():
+    p, core, ai, run, _ = pipeline(ai_identity=False)
+    ai.labels = {"cell phone": 0.8}
+    assert await run(n=2) == ["PROHIBITED_DEVICE"]
+    assert core.locks == [(True, ["cell phone"], "camera")]
+
+    await run(n=15)
+    assert core.locks[-1] == (True, ["cell phone"], "camera") and len(core.locks) == 2, "re-sent once after 15 s"
+    assert len(core.violations) == 1, "one violation per episode, the cooldown is unchanged"
+
+    ai.labels = {}
+    await run(n=2)
+    assert len(core.locks) == 2
+    await run(n=1)
+    assert core.locks[-1] == (False, [], "camera")
+
+
+@pytest.mark.asyncio
+async def test_the_phone_camera_locks_on_its_own():
+    p, core, ai, run, _ = pipeline(ai_identity=False)
+    ai.labels = {"book": 0.9}
+    await run(source="phone", key="p3-2", n=2)
+    assert core.locks == [(True, ["book"], "phone")]
+    ai.labels = {}
+    await run(source="camera", key="a7", n=3)
+    assert core.locks == [(True, ["book"], "phone")], "an empty candidate camera does not unlock the phone's lock"
+    await run(source="phone", key="p3-2", n=3)
+    assert core.locks[-1] == (False, [], "phone")
+
+
+@pytest.mark.asyncio
+async def test_no_lock_call_when_the_exam_turns_the_lock_off():
+    p, core, ai, run, _ = pipeline(ai_identity=False, object_lock=False)
+    ai.labels = {"cell phone": 0.8}
+    assert await run(n=3) == ["PROHIBITED_DEVICE"]
+    assert core.locks == []
+
+
+@pytest.mark.asyncio
+async def test_the_lock_is_released_when_the_attempt_ends_or_the_camera_goes_silent():
+    p, core, ai, run, inf = pipeline(ai_identity=False)
+    ai.labels = {"cell phone": 0.8}
+    await run(n=2)
+    inf.running = False
+    p.states["a7"].info_at = float("-inf")
+    await run(n=1)
+    assert core.locks[-1] == (False, [], "camera") and "a7" not in p.states
+
+    p2, core2, ai2, run2, _ = pipeline(ai_identity=False)
+    ai2.labels = {"book": 0.8}
+    await run2(source="phone", key="p3-2", n=2)
+    await p2.sweep()
+    assert len(core2.locks) == 1, "frames still fresh"
+    p2.clock = lambda: 100.0  # type: ignore[assignment]
+    await p2.sweep()
+    assert core2.locks[-1] == (False, [], "phone")
+    await p2.sweep()
+    assert len(core2.locks) == 2, "unlocked once"
+
+
+@pytest.mark.asyncio
+async def test_a_failing_lock_call_does_not_stop_the_analysis():
+    p, core, ai, run, _ = pipeline(ai_identity=False)
+
+    async def boom(*a):
+        raise httpx.ConnectError("core down")
+
+    core.object_lock = boom  # type: ignore[assignment]
+    ai.labels = {"cell phone": 0.8}
+    assert await run(n=2) == ["PROHIBITED_DEVICE"]
+
+
+@pytest.mark.asyncio
+async def test_the_lock_call_is_signed_and_carries_the_labels():
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, json={"ok": True, "sent": True})
+
+    core = Core(CFG, httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    assert await core.object_lock(info(), True, ["cell phone"], "phone") is True
+    req = seen[0]
+    assert req.url.path == "/api/internal/v1/agent/attempts/7/object-lock"
+    assert json.loads(req.content) == {"locked": True, "labels": ["cell phone"], "source": "phone"}
+    assert req.headers[SIGNATURE] == hmac.new(b"internal", req.headers[TIMESTAMP].encode() + b"." + req.content, hashlib.sha256).hexdigest()
+
+
+def test_the_lock_option_defaults_on_for_an_older_core():
+    base = {"attempt_id": 1, "exam_id": 2, "user_id": 3, "config": {"ai_objects": True}}
+    assert AttemptInfo.parse(base).object_lock is True
+    assert AttemptInfo.parse({**base, "config": {"ai_objects": True, "ai_object_lock": False}}).object_lock is False

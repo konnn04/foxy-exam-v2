@@ -12,6 +12,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"time"
 
@@ -138,6 +139,13 @@ func (s *Store) Accept(ctx context.Context, p AcceptParams) (AcceptResult, error
 			res.Commands = append(res.Commands, c)
 		}
 	}
+	// a hash has no order: hand them out oldest first so AI_LOCK / AI_UNLOCK of one source apply in sequence
+	sort.Slice(res.Commands, func(i, j int) bool {
+		if res.Commands[i].At != res.Commands[j].At {
+			return res.Commands[i].At < res.Commands[j].At
+		}
+		return res.Commands[i].ID < res.Commands[j].ID
+	})
 	return res, nil
 }
 
