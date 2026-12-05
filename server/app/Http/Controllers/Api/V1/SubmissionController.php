@@ -30,7 +30,8 @@ class SubmissionController extends Controller
             ], 404);
         }
 
-        $problem = ProgrammingProblem::with('testCases')->findOrFail($validated['programming_problem_id']);
+        // only a problem of this attempt's paper
+        $problem = $attempt->exam->paperProblems()->with('testCases')->findOrFail($validated['programming_problem_id']);
 
         // Check if language is allowed
         if (!empty($problem->allowed_languages) && !in_array($validated['language'], $problem->allowed_languages)) {

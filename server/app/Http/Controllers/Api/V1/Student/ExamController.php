@@ -338,15 +338,9 @@ class ExamController extends Controller
             });
         } else {
             // Lấy bài toán lập trình
-            $problems = ProgrammingProblem::where(function ($q) use ($exam) {
-                $q->where('exam_id', $exam->id);
-                if ($exam->question_set_id) {
-                    $q->orWhere('question_set_id', $exam->question_set_id);
-                }
-            })
-            ->with(['testCases' => fn($q) => $q->where('is_sample', true)])
-            ->orderBy('order')
-            ->get();
+            $problems = $exam->paperProblems()
+                ->with(['testCases' => fn($q) => $q->where('is_sample', true)])
+                ->get();
 
             $savedSubmissions = Submission::where('exam_attempt_id', $attempt->id)
                 ->get()
