@@ -1,6 +1,6 @@
 // Run: npx vite-node scripts/vision-core.test.ts   (exits non-zero on failure)
 import assert from "node:assert/strict";
-import { AttentionTracker, LivenessChallenge, attention, eyeAway, eyesClosed, faceRatio, headPose, isFrontal, isLookingAway, type FrameReading } from "../src/lib/vision-core";
+import { AttentionTracker, LiveFaceWatch, LivenessChallenge, attention, eyeAway, eyesClosed, faceRatio, headPose, isFrontal, isLookingAway, type FrameReading } from "../src/lib/vision-core";
 
 const reading = (o: Partial<FrameReading> = {}): FrameReading => ({ faces: 1, faceRatio: 0.4, yaw: 0, pitch: 0, eyeAway: 0, eyesClosed: 0, eyeX: 0, eyeY: 0, ...o });
 
@@ -129,4 +129,38 @@ console.log("liveness ok");
   for (let i = 0; i < 100; i++) kf += k.update(i % 10 === 0 ? { voice: 0.2, total: 0.6 } : { voice: 0.003, total: 0.004 }, i * 100) ? 1 : 0;
   assert.equal(kf, 0, "short broadband clicks are not speech");
   console.log("speech ok");
+}
+
+{
+  // a photo: one face, eyes open, no movement -> HIGH after 90 s
+  const w = new LiveFaceWatch();
+  const out = [];
+  for (let s = 0; s <= 95; s += 0.2) {
+    const e = w.update(reading(), s);
+    if (e) out.push(e);
+  }
+  assert.equal(out.length, 1);
+  assert.equal(out[0].kind, "FACE_NOT_LIVE");
+  assert.equal(out[0].severity, "HIGH");
+
+  // a real person: moves a little and blinks every ~6 s -> nothing
+  const p = new LiveFaceWatch();
+  let n = 0;
+  for (let s = 0; s <= 300; s += 0.2) {
+    const blink = Math.round(s * 5) % 30 === 0;
+    n += p.update(reading({ yaw: Math.sin(s) * 4, eyesClosed: blink ? 0.6 : 0.05 }), s) ? 1 : 0;
+  }
+  assert.equal(n, 0, "a blinking person is live");
+
+  // moves but never blinks -> MEDIUM; sunglasses (eyes read closed) or nobody -> never counted
+  const m = new LiveFaceWatch();
+  let ev = null;
+  for (let s = 0; s <= 95 && !ev; s += 0.2) ev = m.update(reading({ yaw: Math.sin(s) * 5 }), s);
+  assert.equal(ev?.severity, "MEDIUM");
+  const g = new LiveFaceWatch();
+  let gn = 0;
+  for (let s = 0; s <= 300; s += 0.2) gn += g.update(reading({ eyesClosed: 0.9 }), s) ? 1 : 0;
+  for (let s = 300; s <= 600; s += 0.2) gn += g.update(reading({ faces: 0 }), s) ? 1 : 0;
+  assert.equal(gn, 0, "hidden eyes or no face judge nothing");
+  console.log("live face ok");
 }

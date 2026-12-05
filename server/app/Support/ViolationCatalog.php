@@ -11,6 +11,7 @@ final class ViolationCatalog
 {
     public const REVIEW = [
         'FACE_MISMATCH', 'MULTIPLE_PEOPLE', 'NO_FACE_DETECTED', 'LOOKING_AWAY', 'GAZE_AWAY', 'FACE_TOO_FAR', 'PROHIBITED_DEVICE', 'SPOT_CHECK_FAILED', 'SPEECH_DETECTED',
+        'FACE_NOT_LIVE',
     ];
 
     public const AUTO = [
@@ -28,6 +29,7 @@ final class ViolationCatalog
         'LOOKING_AWAY' => 'Quay mặt khỏi màn hình',
         'GAZE_AWAY' => 'Mắt nhìn lệch khỏi màn hình',
         'FACE_TOO_FAR' => 'Ngồi quá xa camera',
+        'FACE_NOT_LIVE' => 'Khuôn mặt không chớp mắt / bất động (nghi ảnh)',
         'PROHIBITED_DEVICE' => 'Phát hiện vật cấm qua camera',
         'SPOT_CHECK_FAILED' => 'Không qua kiểm tra camera phụ',
         'PHONE_DISCONNECTED' => 'Camera phụ mất kết nối',
@@ -70,6 +72,7 @@ final class ViolationCatalog
         'LOOKING_AWAY' => ['severity' => 'LOW', 'cooldown_seconds' => 15, 'threshold_seconds' => 3, 'locks_screen' => false],
         'GAZE_AWAY' => ['severity' => 'LOW', 'cooldown_seconds' => 15, 'threshold_seconds' => 4, 'locks_screen' => false],
         'FACE_TOO_FAR' => ['severity' => 'LOW', 'cooldown_seconds' => 20, 'threshold_seconds' => 4, 'locks_screen' => false],
+        'FACE_NOT_LIVE' => ['severity' => 'MEDIUM', 'cooldown_seconds' => 60, 'threshold_seconds' => 0, 'locks_screen' => false],
         'PROHIBITED_DEVICE' => ['severity' => 'CRITICAL', 'cooldown_seconds' => 15, 'threshold_seconds' => 1, 'locks_screen' => false],
         'SPOT_CHECK_FAILED' => ['severity' => 'MEDIUM', 'cooldown_seconds' => 60, 'threshold_seconds' => 10, 'locks_screen' => false],
         'PHONE_DISCONNECTED' => ['severity' => 'HIGH', 'cooldown_seconds' => 30, 'threshold_seconds' => 5, 'locks_screen' => true],

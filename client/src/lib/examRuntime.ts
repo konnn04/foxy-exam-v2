@@ -210,8 +210,6 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           noteVision({ attention: s.attention, faces: s.faces, lookingAway: s.faces === 1 && isLookingAway(s) });
         },
         (e) => {
-          // with the object AI on, people are counted by the server on the whole body (a covered face cannot hide one)
-          if (e.kind === "MULTIPLE_PEOPLE" && cfgRef.current?.ai_objects) return;
           guard.report(e.kind, e.severity, e.message, { seconds: e.seconds });
         },
       );

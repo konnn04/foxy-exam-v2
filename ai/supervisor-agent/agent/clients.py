@@ -30,6 +30,9 @@ class AttemptInfo:
     prohibited_labels: tuple[str, ...] = ()
     # lock the paper while a prohibited object is in view (cores without the option: on)
     object_lock: bool = True
+    # count people (YOLO "person") on that camera even when no prohibited object is watched there
+    people_camera: bool = False
+    people_phone: bool = False
 
     @staticmethod
     def parse(d: dict) -> "AttemptInfo":
@@ -40,6 +43,7 @@ class AttemptInfo:
             extra_camera_objects=bool(c.get("extra_camera_objects")), has_reference=bool(d.get("has_reference")),
             prohibited_labels=tuple(str(x) for x in (c.get("prohibited_labels") or ())),
             object_lock=bool(c.get("ai_object_lock", True)),
+            people_camera=bool(c.get("people_camera")), people_phone=bool(c.get("people_phone")),
         )
 
 

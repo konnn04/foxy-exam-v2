@@ -38,6 +38,9 @@ class AgentController extends Controller
                 'extra_camera_objects' => $phone && !empty($cfg['extra_camera_objects']),
                 'prohibited_labels' => ProhibitedObjects::clean($cfg['prohibited_labels'] ?? []),
                 'ai_object_lock' => MonitoringConfig::objectLockOn($cfg),
+                // another person is looked for on every camera, whatever else the exam watches
+                'people_camera' => !empty($cfg['ai_face_check']),
+                'people_phone' => $phone,
             ],
             'has_reference' => FaceReference::has($a->user),
         ];

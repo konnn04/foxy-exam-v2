@@ -59,10 +59,11 @@ class Pipeline:
                     log.warning("%s: the core gave no attempt info (wrong CORE_URL / RT_INTERNAL_SECRET, or unknown attempt)", key)
                 else:
                     log.info(
-                        "%s: attempt %s running=%s ai_identity=%s (reference=%s) ai_objects=%s phone_objects=%s",
+                        "%s: attempt %s running=%s ai_identity=%s (reference=%s) ai_objects=%s phone_objects=%s people=%s/%s",
                         key, i.attempt_id, i.running, i.ai_identity, i.has_reference, i.ai_objects, i.extra_camera_objects,
+                        i.people_camera, i.people_phone,
                     )
-                    if i.running and not (i.ai_identity or i.ai_objects or i.extra_camera_objects):
+                    if i.running and not (i.ai_identity or i.ai_objects or i.extra_camera_objects or i.people_camera or i.people_phone):
                         log.info("%s: the exam turns on no AI check, frames are not analysed", key)
         return st.info
 
@@ -125,17 +126,21 @@ class Pipeline:
         self._sync_rules(st, s)
         st.object_gate.set_fps(s.phone_fps if source == "phone" else s.object_fps)
         st.face_gate.set_fps(s.face_fps)
-        do_objects = bool(info.extra_camera_objects if source == "phone" else info.ai_objects) and st.object_gate.allow(now)
+        want_objects = bool(info.extra_camera_objects if source == "phone" else info.ai_objects)
+        want_people = want_objects or bool(info.people_phone if source == "phone" else info.people_camera)
+        do_detect = want_people and st.object_gate.allow(now)
         do_face = bool(info.ai_identity) and source == "camera" and st.face_gate.allow(now)
 
         raised: list[str] = []
 
-        if do_objects:
+        if do_detect:
             found, raw_objects = await self._detect_objects(jpeg, info.prohibited_labels)
+            if not want_objects:
+                found = {}  # only counting people here
             if source == "phone":
                 # the phone is placed to see the candidate AND the exam laptop: a screen there is expected, not prohibited
                 found = {k: v for k, v in found.items() if k not in SCREEN_LABELS}
-            change = st.presence.update(set(found), now)
+            change = st.presence.update(set(found), now) if want_objects else None
             if change:
                 await self._lock(info, change != "unlock", sorted(st.presence.labels), source)
             for label in st.objects.update(set(found), now):

@@ -21,6 +21,7 @@ export const EVIDENCE_SOURCE: Partial<Record<ViolationType, "screen" | "camera">
   LOOKING_AWAY: "camera",
   GAZE_AWAY: "camera",
   FACE_TOO_FAR: "camera",
+  FACE_NOT_LIVE: "camera",
 };
 
 const MAX_WIDTH = 1280;

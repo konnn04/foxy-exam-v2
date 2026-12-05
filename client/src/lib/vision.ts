@@ -1,5 +1,5 @@
 import { diag } from "./diag";
-import { AttentionTracker, EMPTY_READING, attention, eyeGaze, eyesClosed, faceRatio, headPose, type FrameReading, type VisionEvent } from "./vision-core";
+import { AttentionTracker, EMPTY_READING, LiveFaceWatch, attention, eyeGaze, eyesClosed, faceRatio, headPose, type FrameReading, type VisionEvent } from "./vision-core";
 
 /** Which MediaPipe delegate to use. "auto" tries the GPU and quietly falls back to the CPU. */
 export type FaceDelegate = "auto" | "gpu" | "cpu";
@@ -93,6 +93,7 @@ export class FaceMonitor {
   private video: HTMLVideoElement | null = null;
   private timer: number | undefined;
   private tracker = new AttentionTracker();
+  private live = new LiveFaceWatch();
   private last = -1;
   delegate: "GPU" | "CPU" = "CPU";
   /** Called once when detection keeps failing (the analysis cannot run on this machine). */
@@ -187,7 +188,10 @@ export class FaceMonitor {
       return;
     }
     this.onSample({ ...r, landmarks: faceLandmarks, attention: attention(r), delegate: this.delegate });
-    for (const e of this.tracker.update(r, (performance.now() - t0) / 1000)) this.onEvent(e);
+    const t = (performance.now() - t0) / 1000;
+    for (const e of this.tracker.update(r, t)) this.onEvent(e);
+    const notLive = this.live.update(r, t);
+    if (notLive) this.onEvent(notLive);
   }
 
   stop() {

@@ -89,6 +89,7 @@
   "violation.LOOKING_AWAY": "Looking away from the screen",
   "violation.GAZE_AWAY": "Eyes off the screen",
   "violation.FACE_TOO_FAR": "Sitting too far from the camera",
+  "violation.FACE_NOT_LIVE": "Face does not blink / move",
   "violation.PROHIBITED_DEVICE": "Prohibited object seen by the camera",
   "violation.SPOT_CHECK_FAILED": "Failed the phone camera check",
   "violation.PHONE_DISCONNECTED": "Phone camera disconnected",
