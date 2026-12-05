@@ -208,7 +208,8 @@ export default function AttemptShow({ user, teams, attempt, violations, typing, 
   }, [signature]);
   const voided = attempt.voided_at !== null;
 
-  const listed = useMemo(() => (sevFilter === 'all' ? groups : groups.filter((g) => toneKey(g.head.severity) === sevFilter)), [groups, sevFilter]);
+  // newest first: what just happened is what the proctor looks for
+  const listed = useMemo(() => (sevFilter === 'all' ? groups : groups.filter((g) => toneKey(g.head.severity) === sevFilter)).slice().reverse(), [groups, sevFilter]);
   const more = useMore(listed.length, 40);
   const selGroup = groups.find((g) => g.rows.some((v) => v.id === selId));
   const sel = selGroup?.head;

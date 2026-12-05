@@ -199,5 +199,10 @@
   "main.state.open": "Sẵn sàng",
   "main.state.missed": "Quá hạn",
   "main.state.score": "{n} điểm",
-  "main.state.submitted": "Đã nộp"
+  "main.state.submitted": "Đã nộp",
+  "main.history.stInProgress": "Đang làm",
+  "main.history.stSubmitted": "Đã nộp",
+  "main.history.stGraded": "Đã chấm",
+  "main.profile.stats": "Thống kê thi",
+  "main.profile.avgScore": "Điểm trung bình"
 }

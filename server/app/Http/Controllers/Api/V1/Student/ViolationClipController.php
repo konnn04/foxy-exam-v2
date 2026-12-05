@@ -26,6 +26,7 @@ class ViolationClipController extends Controller
             'clips' => ['required', 'array'],
             'clips.camera' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{8,64}$/'],
             'clips.screen' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{8,64}$/'],
+            'clips.phone' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{8,64}$/'],
             'from_ms' => ['nullable', 'integer'],
             'to_ms' => ['nullable', 'integer'],
         ]);
@@ -33,7 +34,7 @@ class ViolationClipController extends Controller
         if (!$attempt) {
             return response()->json(['success' => false, 'message' => __('api.common.attempt_missing')], 404);
         }
-        $clips = array_filter(['camera' => $data['clips']['camera'] ?? null, 'screen' => $data['clips']['screen'] ?? null]);
+        $clips = array_filter(['camera' => $data['clips']['camera'] ?? null, 'screen' => $data['clips']['screen'] ?? null, 'phone' => $data['clips']['phone'] ?? null]);
         if (!$clips) {
             return response()->json(['success' => false, 'message' => __('api.clip.none')], 422);
         }

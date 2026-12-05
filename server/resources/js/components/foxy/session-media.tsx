@@ -52,6 +52,17 @@ function pick(list: RecordingInfo[], at: number | null): RecordingInfo | null {
   return list[0];
 }
 
+const segEnd = (r: RecordingInfo) => r.ended_at ?? (r.started_at ?? 0) + Math.max(1000, r.duration_ms);
+
+/** Between two recordings of the same stream: the candidate's connection dropped and came back. */
+function gapText(list: RecordingInfo[], t: number): string {
+  const before = list.some((r) => r.started_at && segEnd(r) < t);
+  const next = list.filter((r) => r.started_at && r.started_at > t).sort((a, b) => a.started_at! - b.started_at!)[0];
+  if (before && next) return `Mất kết nối · có hình lại sau ${Math.max(1, Math.round((next.started_at! - t) / 1000))} giây`;
+  if (before) return 'Mất kết nối · không có hình đến hết phiên';
+  return 'Không có bản ghi ở thời điểm này';
+}
+
 interface Clock {
   t: number | null;
   playing: boolean;
@@ -171,8 +182,11 @@ function Player({
   audio,
   onSelectPrimary,
   onExpand,
+  segments = [],
 }: {
   rec: RecordingInfo | null;
+  /** every recording of this stream: a reconnect leaves several, with a gap between them */
+  segments?: RecordingInfo[];
   clock: Clock;
   lead: boolean;
   scrubbing: boolean;
@@ -243,7 +257,7 @@ function Player({
             {label}
           </span>
           {!inside && clock.t !== null && (
-            <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/60 text-xs text-white/80">Không có bản ghi ở thời điểm này</span>
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/75 px-4 text-center text-sm font-medium text-white/85">{gapText(segments, clock.t)}</span>
           )}
           <TileActions onExpand={onExpand} target={box} />
           {onClip && (
@@ -262,10 +276,15 @@ function Player({
           )}
         </div>
       ) : (
-        <div className="flex h-12 items-center gap-2 px-3 text-xs text-white/70">
-          <Icon className="size-3.5" />
-          <span className="font-semibold text-white">{label}</span>
-          <span>{rec ? (rec.status === 'recording' || rec.status === 'pending_upload' ? 'Đang ghi hình và xử lý' : 'Bản ghi chưa sẵn sàng') : 'Không có bản ghi'}</span>
+        <div className={cn('relative flex w-full items-center justify-center', SIZE_CLASS[size])}>
+          <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-white/10 px-2 py-[3px] text-xs font-semibold text-white">
+            <Icon className="size-3" />
+            {label}
+          </span>
+          <span className="flex items-center gap-1.5 px-4 text-center text-xs text-white/70">
+            {rec && (rec.status === 'recording' || rec.status === 'pending_upload') && <Loader2 className="size-3.5 animate-spin" />}
+            {rec ? (rec.status === 'recording' || rec.status === 'pending_upload' ? 'Đang ghi hình và xử lý' : 'Bản ghi chưa sẵn sàng') : 'Không có bản ghi'}
+          </span>
         </div>
       )}
     </div>
@@ -433,14 +452,21 @@ export function SessionMedia({
   );
 
   const shown = tiles.map((t) => ({ ...t, rec: pick(byKind[t.key], clock.t ?? atMs) }));
-  const spans = shown
-    .filter((x) => x.rec?.started_at)
-    .map((x) => ({ from: x.rec!.started_at!, to: x.rec!.ended_at ?? x.rec!.started_at! + Math.max(1000, x.rec!.duration_ms) }));
+  const spans = shown.flatMap((x) => byKind[x.key]).filter((r) => r.started_at).map((r) => ({ from: r.started_at!, to: segEnd(r), playable: !!r.url }));
   const from = spans.length ? Math.min(...spans.map((x) => x.from)) : 0;
   const to = spans.length ? Math.max(...spans.map((x) => x.to)) : 0;
   const leadKey = shown.find((x) => x.rec?.url && x.rec.started_at && clock.t !== null && clock.t >= x.rec.started_at && (!x.rec.ended_at || clock.t <= x.rec.ended_at))?.key;
   const move = (deltaMs: number) => setClock((c) => ({ ...c, t: Math.min(to, Math.max(from, (c.t ?? from) + deltaMs)) }));
   const micRec = pick(byKind.audio, clock.t ?? atMs);
+
+  // no video under the clock (connection lost, or a part still uploading): show it a moment, then go on to the next part
+  useEffect(() => {
+    if (!clock.playing || scrubbing || leadKey || clock.t === null) return;
+    const t = clock.t;
+    const next = spans.filter((s) => s.playable && s.from > t).sort((a, b) => a.from - b.from)[0];
+    const timer = window.setTimeout(() => setClock((c) => (next ? { ...c, t: next.from } : { ...c, playing: false })), 1500);
+    return () => window.clearTimeout(timer);
+  }, [clock.playing, clock.t, scrubbing, leadKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // the microphone has its own recording; videos are silent (the screen share may still carry system sound)
   const soundKey: StreamKey | null = micRec ? null : shown.some((s) => s.key === 'camera') ? 'camera' : (shown[0]?.key ?? 'camera');
 
@@ -480,6 +506,7 @@ export function SessionMedia({
       onSelectPrimary={extra.onSelectPrimary}
       onExpand={extra.inModal ? undefined : () => setExpanded(t.key)}
       onClip={t.rec?.url ? () => void download(t.rec!) : undefined}
+      segments={byKind[t.key]}
     />
   );
 
@@ -519,6 +546,13 @@ export function SessionMedia({
                 <Flag className="size-3" /> Tạo vi phạm tại {mmss(position - from)}?
               </button>
             </span>
+          )}
+          {to > from && (
+            <div className="pointer-events-none absolute inset-x-0 -bottom-1 h-1 overflow-hidden rounded bg-danger/25" aria-hidden>
+              {spans.map((s, i) => (
+                <span key={i} className="absolute inset-y-0 bg-success/70" style={{ left: `${((s.from - from) / (to - from)) * 100}%`, width: `${((s.to - s.from) / (to - from)) * 100}%` }} />
+              ))}
+            </div>
           )}
           <input
             type="range"
@@ -717,7 +751,7 @@ export function SessionMedia({
       )}
 
       {clipError && <div className="text-xs text-danger-fg">{clipError}</div>}
-      {state === 'disabled' && <div className="text-xs text-muted-foreground">Hệ thống ghi hình chưa được bật.</div>}
+      {state === 'disabled' && items.length === 0 && <div className="text-xs text-muted-foreground">Hệ thống ghi hình chưa được bật.</div>}
       {state === 'error' && <div className="text-xs text-danger-fg">Không tải được video của phiên thi này.</div>}
 
       {!hideEvidence && atMs !== null && (

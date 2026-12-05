@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Activity, Ban, BellRing, Eye, LayoutGrid, List, Lock, Megaphone, MessageSquare, PauseCircle, PlayCircle, Radio, Search, Square, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { Activity, Ban, BellRing, EllipsisVertical, Eye, LayoutGrid, List, Lock, Megaphone, MessageSquare, Monitor, PauseCircle, PlayCircle, Radio, Search, Square, TriangleAlert, Video, Volume2, VolumeX, X } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Hint } from '@/components/foxy/ui';
 import AdminLayout from '@/layouts/AdminLayout';
 import { type TeamItem } from '@/components/team-switcher';
 import { Dot, EmptyState, FxButton, Modal, PageHeader, Panel, Pill, Segmented, type Tone } from '@/components/foxy/ui';
@@ -45,6 +47,22 @@ interface FeedItem {
   student_name: string;
   timestamp: string | null;
 }
+
+/** One alert per candidate: the most serious recent violation, how many came in the last minute, and why it alerts. */
+interface Alert {
+  attemptId: number;
+  name: string;
+  top: FeedItem;
+  count: number;
+  burst: boolean;
+  at: number;
+}
+
+const BURST_WINDOW_MS = 60_000;
+const BURST_COUNT = 3;
+const ALERT_TTL_MS = 120_000;
+const SEV_RANK: Record<string, number> = { LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3 };
+const serious = (f: FeedItem) => (SEV_RANK[f.severity] ?? 0) >= 2;
 
 interface Props {
   user: any;
@@ -134,7 +152,8 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [liveAlerts, setLiveAlerts] = useState<FeedItem[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const recentByAttempt = useRef<Record<number, number[]>>({});
   const highestSeenViolationId = useRef<number>(feedHead[0]?.id ?? 0);
   const { now, left } = useCountdown(exam.end_time);
   const dialog = useDialog();
@@ -154,16 +173,48 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
     if (!feed.length) return;
     const newestId = Math.max(...feed.map((f) => f.id));
     if (newestId <= highestSeenViolationId.current) return;
-    const fresh = feed.filter((f) => f.id > highestSeenViolationId.current).slice(0, 3);
+    const fresh = feed.filter((f) => f.id > highestSeenViolationId.current).sort((a, b) => a.id - b.id);
     highestSeenViolationId.current = newestId;
-    if (fresh.length > 0) {
-      setLiveAlerts((prev) => [...fresh, ...prev].slice(0, 4));
-      if (soundEnabled) {
-        const hasCritical = fresh.some((f) => f.severity === 'CRITICAL' || f.severity === 'HIGH');
-        playAlertBeep(hasCritical);
+    // Not every event deserves an interruption: only a serious one (HIGH / CRITICAL) or a burst from one candidate
+    // (3 within a minute: someone who keeps leaving the window). One card per candidate, updated as more come in.
+    const t = Date.now();
+    const raised: Alert[] = [];
+    for (const f of fresh) {
+      const times = [...(recentByAttempt.current[f.attempt_id] ?? []).filter((x) => t - x < BURST_WINDOW_MS), t];
+      recentByAttempt.current[f.attempt_id] = times;
+      const burst = times.length >= BURST_COUNT;
+      if (serious(f) || burst) raised.push({ attemptId: f.attempt_id, name: f.student_name, top: f, count: times.length, burst, at: t });
+    }
+    if (raised.length === 0) return;
+    setAlerts((prev) => {
+      const next = prev.filter((a) => t - a.at < ALERT_TTL_MS);
+      for (const r of raised) {
+        const i = next.findIndex((a) => a.attemptId === r.attemptId);
+        if (i < 0) next.unshift(r);
+        else {
+          const old = next[i];
+          next.splice(i, 1);
+          next.unshift({ ...r, top: (SEV_RANK[r.top.severity] ?? 0) >= (SEV_RANK[old.top.severity] ?? 0) ? r.top : old.top, burst: r.burst || old.burst });
+        }
+      }
+      return next.slice(0, 4);
+    });
+    const loud = raised.some((r) => serious(r.top));
+    if (soundEnabled) playAlertBeep(loud);
+    if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      for (const r of raised) {
+        new Notification(`${r.name}: ${violationLabel(r.top.type)}`, {
+          body: r.burst ? `${r.count} vi phạm trong 1 phút` : severityOf(r.top.severity).label,
+          tag: `foxy-attempt-${r.attemptId}`,
+        });
       }
     }
   }, [feed, soundEnabled]);
+
+  const toggleSound = () => {
+    setSoundEnabled((v) => !v);
+    if (!soundEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission();
+  };
 
   const togglePause = (a: LiveAttempt) => {
     const nextPaused = !pausedMap[a.id];
@@ -273,13 +324,16 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
                 <span className="font-mono text-2xl font-semibold tracking-[0.02em]">{left}</span>
               </div>
             )}
-            <FxButton
-              icon={soundEnabled ? Volume2 : VolumeX}
-              onClick={() => setSoundEnabled((v) => !v)}
-              title="Bật/tắt âm báo khi phát hiện vi phạm mới"
-            >
-              {soundEnabled ? 'Âm báo: Bật' : 'Âm báo: Tắt'}
-            </FxButton>
+            <Hint text={soundEnabled ? 'Đang bật âm báo và thông báo khi có vi phạm nặng hoặc dồn dập. Bấm để tắt.' : 'Bật âm báo và thông báo trình duyệt'}>
+              <button
+                type="button"
+                aria-label={soundEnabled ? 'Tắt âm báo' : 'Bật âm báo'}
+                onClick={toggleSound}
+                className={cn('flex size-9 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted', !soundEnabled && 'text-muted-foreground')}
+              >
+                {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+              </button>
+            </Hint>
             {live && (
               <FxButton variant="danger" icon={Square} onClick={() => setConfirmEnd(true)}>
                 Kết thúc ca
@@ -289,44 +343,43 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
         }
       />
 
-      {liveAlerts.length > 0 && (
-        <div className="flex flex-col gap-2">
-          {liveAlerts.map((al) => {
-            const sev = severityOf(al.severity);
+      {alerts.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-50 flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2" role="status" aria-live="polite">
+          {alerts.map((al) => {
+            const sev = severityOf(al.top.severity);
             return (
-              <div
-                key={al.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/50 bg-danger/10 px-4 py-2.5 text-xs shadow-sm"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <BellRing className="size-4 shrink-0 text-danger-fg" />
-                  <Pill tone={sev.tone} size="sm">
-                    {sev.label}
-                  </Pill>
-                  <span className="font-semibold text-foreground">{al.student_name}</span>
-                  <span className="text-muted-foreground">—</span>
-                  <span className="truncate font-medium text-danger-fg">
-                    {violationLabel(al.type)}
-                    {violationDetail(al.details) ? ` (${violationDetail(al.details)})` : ''}
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground">{hhmmss(al.timestamp)}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <FxButton
-                    size="sm"
-                    variant="primary"
-                    icon={Eye}
-                    onClick={() => router.visit(`/admin/attempts/${al.attempt_id}?violation=${al.id}`)}
-                  >
-                    Xem bằng chứng ngay
-                  </FxButton>
+              <div key={al.attemptId} className={cn('rounded-xl border bg-card p-3 text-xs shadow-lg', serious(al.top) ? 'border-danger/60' : 'border-warning/60')}>
+                <div className="flex items-start gap-2.5">
+                  <BellRing className={cn('mt-0.5 size-4 shrink-0', serious(al.top) ? 'text-danger-fg' : 'text-warning-fg')} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[13px] font-semibold text-foreground">{al.name}</span>
+                      <Pill tone={sev.tone} size="sm">
+                        {sev.label}
+                      </Pill>
+                    </div>
+                    <p className="mt-0.5 truncate text-foreground">
+                      {violationLabel(al.top.type)}
+                      {violationDetail(al.top.details) ? ` (${violationDetail(al.top.details)})` : ''}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                      {hhmmss(al.top.timestamp)}
+                      {al.burst && ` · ${al.count} vi phạm trong 1 phút`}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setLiveAlerts((prev) => prev.filter((x) => x.id !== al.id))}
+                    aria-label="Ẩn cảnh báo"
+                    onClick={() => setAlerts((prev) => prev.filter((x) => x.attemptId !== al.attemptId))}
                     className="rounded p-1 text-muted-foreground hover:bg-surface hover:text-foreground"
                   >
                     <X className="size-3.5" />
                   </button>
+                </div>
+                <div className="mt-2 flex justify-end">
+                  <FxButton size="sm" variant="primary" icon={Eye} onClick={() => router.visit(`/admin/attempts/${al.attemptId}?violation=${al.top.id}`)}>
+                    Xem minh chứng
+                  </FxButton>
                 </div>
               </div>
             );
@@ -371,8 +424,8 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
                 value={source}
                 onChange={setSource}
                 options={[
-                  { value: 'camera', label: 'Camera' },
-                  { value: 'screen', label: 'Màn hình' },
+                  { value: 'camera', label: <Hint text="Xem camera"><Video className="size-3.5" /></Hint> },
+                  { value: 'screen', label: <Hint text="Xem màn hình"><Monitor className="size-3.5" /></Hint> },
                 ]}
               />
             )}
@@ -408,7 +461,7 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
                       s.state === 'offline' && 'opacity-70',
                     )}
                   >
-                    <LiveFeed track={video.tracks[s.id]?.[source]} label={s.state === 'offline' ? 'no signal' : video.ready ? 'chưa có hình' : 'camera feed'}>
+                    <LiveFeed track={video.tracks[s.id]?.[source]} label={s.state === 'done' ? 'đã nộp bài' : s.state === 'offline' ? 'mất kết nối' : video.ready ? 'đang chờ hình' : 'chưa bật video trực tiếp'}>
                       <span className="absolute left-1.5 top-1.5 flex items-center gap-[5px] rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-[4px]">
                         <Dot tone={st.tone} />
                         {st.label}
@@ -454,16 +507,26 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
                           <FxButton size="sm" icon={Megaphone} onClick={() => warn(s)}>
                             Nhắc
                           </FxButton>
-                          <FxButton size="sm" icon={pausedMap[s.id] ? PlayCircle : PauseCircle} onClick={() => togglePause(s)}>
-                            {pausedMap[s.id] ? 'Tiếp tục' : 'Tạm dừng'}
-                          </FxButton>
                           <FxButton size="sm" icon={MessageSquare} onClick={() => openChat(s)}>
                             Chat
                             {(rt.rows[s.id]?.chat_seq ?? 0) > (chatSeen[s.id] ?? 0) && <span className="ml-1 size-1.5 rounded-full bg-danger" />}
                           </FxButton>
-                          <FxButton size="sm" icon={Ban} className="text-danger-fg" onClick={() => suspend(s)}>
-                            Đình chỉ
-                          </FxButton>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button type="button" aria-label="Thêm thao tác" className="ml-auto rounded-md border border-border px-1.5 hover:bg-muted">
+                                <EllipsisVertical className="size-3.5" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-40">
+                              <DropdownMenuItem className="cursor-pointer gap-2" onClick={() => togglePause(s)}>
+                                {pausedMap[s.id] ? <PlayCircle className="size-4" /> : <PauseCircle className="size-4" />}
+                                {pausedMap[s.id] ? 'Cho làm tiếp' : 'Tạm dừng bài'}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem className="cursor-pointer gap-2 text-danger-fg" onClick={() => suspend(s)}>
+                                <Ban className="size-4" /> Đình chỉ
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       )}
                     </div>

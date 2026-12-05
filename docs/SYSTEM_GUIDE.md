@@ -367,6 +367,8 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC. Riêng vật cấm, 
   - Khi agent AI phát hiện, máy chủ ra lệnh `CLIP` cho app.
   - Giám thị còn cắt được clip tới 120 s từ bản ghi đầy đủ (ffmpeg trên dịch vụ record).
 - **Ghi hình:** Track Egress chép nguyên luồng VP8 thành `.webm` cho camera, màn hình và camera điện thoại. Trình phát đồng bộ cả ba nguồn trên một đồng hồ chung.
+  - Mất kết nối rồi vào lại: app phát lại track mới, dịch vụ record so mã track (`track_sid`) và mở bản ghi mới cho track đó. Một phiên có thể gồm nhiều đoạn; thanh tua tô xanh phần có hình, đỏ phần mất kết nối. Khi phát tới khoảng trống, khung hiện "Mất kết nối · có hình lại sau N giây" rồi tự chuyển sang đoạn sau.
+  - Clip vi phạm (5 s trước, 5 s sau) quay cả camera chính, màn hình và camera điện thoại (luồng điện thoại nhận qua LiveKit).
 - **Mã hoá sau thi:** AES-256-GCM theo khối 64 KB (vẫn tua được), mỗi kỳ thi một khoá, khoá bọc bằng `RECORD_SEAL_KEY`. Bản gốc bị xoá; xem qua link có chữ ký, hết hạn sau 15 phút. **Mất `RECORD_SEAL_KEY` là mất dữ liệu.**
 - **Chuỗi băm:** mỗi vi phạm lưu `sha256(hash trước | phiên | loại | mức | thời điểm | id sự kiện)`. `GET /admin/attempts/{id}/verify-chain` cho biết dòng đầu tiên bị sửa hoặc xoá. Phần chi tiết, kết quả duyệt và clip không nằm trong chuỗi, vì chúng được phép thay đổi hợp lệ.
 
@@ -379,11 +381,14 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC. Riêng vật cấm, 
   - `WARN`: banner nhắc nhở, kèm tin nhắn chat.
   - `PAUSE` / `RESUME`: che hoặc mở bài.
   - `AI_LOCK` / `AI_UNLOCK`: chỉ core gửi theo báo của agent AI (vật cấm trong khung hình); ô thí sinh hiện "Đang khoá: phát hiện vật cấm".
+  - `ID_LOCK`: core gửi khi agent báo `FACE_MISMATCH`. Bài bị che tới khi thí sinh bấm "Xác thực lại" và khuôn mặt khớp người đã đăng ký.
   - Xin danh sách tiến trình, tắt một tiến trình.
   - Chat hai chiều.
   - Kết thúc một lượt hoặc cả kỳ thi.
   - Lệnh nằm trong Redis tới khi app xác nhận, nên mất mạng vẫn không mất lệnh.
 - **Trang phiên thi:** dòng thời gian vi phạm, ảnh, clip, trình phát đồng bộ, thông tin thiết bị, lịch sử precheck, cảnh báo dùng chung máy, kiểm tra chuỗi băm, xuất CSV (vi phạm, op-log, chat), in báo cáo.
+- **Cảnh báo thông minh:** không phải sự kiện nào cũng làm phiền giám thị. Thẻ cảnh báo (góc phải dưới, mỗi thí sinh một thẻ) chỉ hiện khi vi phạm mức Cao/Nghiêm trọng hoặc khi một thí sinh có từ 3 vi phạm trong 1 phút; thẻ cập nhật số lần thay vì chồng thêm. Kèm âm báo, và thông báo của trình duyệt khi giám thị đang ở tab khác. Mọi sự kiện vẫn có trong "Luồng sự kiện".
+- **Ô thí sinh trên lưới:** video trực tiếp (camera hoặc màn hình, đổi bằng nút ở thanh công cụ), trạng thái, số vi phạm (huy hiệu đỏ), khoá AI đang bật, tiến độ từng câu, thao tác/phút, các chỉ số realtime (cửa sổ, toàn màn hình, CPU/RAM). Nút "Nhắc" và "Chat" để ngoài; "Tạm dừng" và "Đình chỉ" trong menu ⋯.
 - **Báo cáo kỳ thi:** điểm, trạng thái ("Vắng thi", "Hết giờ, tự thu"), heatmap thao tác, xuất CSV.
 
 ---
@@ -442,6 +447,11 @@ Agent AI gửi vi phạm thẳng vào core, cũng ký HMAC. Riêng vật cấm, 
   - AI: `AI_ENFORCE`, `AI_FACE_URL`, `AI_OBJECT_URL`, `AI_AGENT_URL`, `AI_TOKEN`.
   - Realtime và ghi hình: `RT_JWT_SECRET`, `RT_INTERNAL_SECRET`, `RECORD_SEAL_KEY`, `RECORD_RETENTION_DAYS`.
   - Sinh trắc học: `BIOMETRIC_CONSENT_REQUIRED`.
+- **Dung lượng đĩa:**
+  - Log container được xoay vòng (`json-file`, 10 MB × 3 file mỗi service) trong mọi file compose.
+  - Image không mang theo bộ biên dịch hay cache pip/apt.
+  - Cache build và image cũ trên máy chủ: bật **Docker cleanup** trong cài đặt server của Coolify (ngưỡng ổ đĩa), hoặc chạy định kỳ `docker builder prune -af --filter until=72h && docker image prune -af --filter until=72h`.
+  - Video: `RECORD_RETENTION_DAYS` xoá bản ghi cũ.
 - **Kiểm tra sức khoẻ:** `/up` (Laravel), `/admin/platform/health` (DB, cache, storage, realtime, record, từng dịch vụ AI).
 
 ---

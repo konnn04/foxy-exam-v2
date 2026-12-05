@@ -52,6 +52,8 @@ type Recording struct {
 	// Sealed: the object is encrypted (see seal.go); it is played through /v1/sealed, never presigned.
 	Sealed    bool  `json:"sealed"`
 	PlainSize int64 `json:"-"`
+	// TrackSID: the LiveKit track recorded; a reconnect publishes a new track, which needs a new recording
+	TrackSID string `json:"-"`
 }
 
 const schema = `
@@ -91,6 +93,7 @@ CREATE TABLE IF NOT EXISTS seal_requests (
 var addedColumns = []string{
 	"ALTER TABLE recordings ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0",
 	"ALTER TABLE recordings ADD COLUMN plain_size BIGINT NOT NULL DEFAULT 0",
+	"ALTER TABLE recordings ADD COLUMN track_sid TEXT NOT NULL DEFAULT ''",
 }
 
 // DB wraps database/sql for both SQLite (dev/tests) and Postgres (production).
@@ -181,12 +184,12 @@ func (d *DB) rebind(q string) string {
 	return b.String()
 }
 
-const cols = "id, exam_id, attempt_id, org_id, kind, egress_id, object_key, status, mime, size_bytes, duration_ms, error, started_at, ended_at, created_at, sealed, plain_size"
+const cols = "id, exam_id, attempt_id, org_id, kind, egress_id, object_key, status, mime, size_bytes, duration_ms, error, started_at, ended_at, created_at, sealed, plain_size, track_sid"
 
 func scan(r interface{ Scan(...any) error }) (Recording, error) {
 	var x Recording
 	var sealed int64
-	err := r.Scan(&x.ID, &x.ExamID, &x.AttemptID, &x.OrgID, &x.Kind, &x.EgressID, &x.ObjectKey, &x.Status, &x.Mime, &x.SizeBytes, &x.DurationMS, &x.Error, &x.StartedAt, &x.EndedAt, &x.CreatedAt, &sealed, &x.PlainSize)
+	err := r.Scan(&x.ID, &x.ExamID, &x.AttemptID, &x.OrgID, &x.Kind, &x.EgressID, &x.ObjectKey, &x.Status, &x.Mime, &x.SizeBytes, &x.DurationMS, &x.Error, &x.StartedAt, &x.EndedAt, &x.CreatedAt, &sealed, &x.PlainSize, &x.TrackSID)
 	x.Sealed = sealed != 0
 	return x, err
 }
@@ -196,8 +199,8 @@ func (d *DB) Insert(ctx context.Context, r Recording) error {
 	if r.Sealed {
 		sealed = 1
 	}
-	_, err := d.ExecContext(ctx, d.rebind("INSERT INTO recordings ("+cols+") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
-		r.ID, r.ExamID, r.AttemptID, r.OrgID, r.Kind, r.EgressID, r.ObjectKey, r.Status, r.Mime, r.SizeBytes, r.DurationMS, r.Error, r.StartedAt, r.EndedAt, r.CreatedAt, sealed, r.PlainSize)
+	_, err := d.ExecContext(ctx, d.rebind("INSERT INTO recordings ("+cols+") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+		r.ID, r.ExamID, r.AttemptID, r.OrgID, r.Kind, r.EgressID, r.ObjectKey, r.Status, r.Mime, r.SizeBytes, r.DurationMS, r.Error, r.StartedAt, r.EndedAt, r.CreatedAt, sealed, r.PlainSize, r.TrackSID)
 	return err
 }
 

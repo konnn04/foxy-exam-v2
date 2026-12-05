@@ -160,6 +160,8 @@ var CommandTypes = map[string]bool{
 	"CLIP": true, // a server-side detector (AI agent) found a violation: cut the client's buffered clip now
 	// a prohibited object is in view: cover the paper until AI_UNLOCK (refreshed while it lasts)
 	"AI_LOCK": true, "AI_UNLOCK": true,
+	// the AI saw a face that is not the enrolled one: cover the paper until the candidate verifies again
+	"ID_LOCK": true,
 }
 
 // ValidCommand checks a command from the core: a known type, an id, and fields within bounds.

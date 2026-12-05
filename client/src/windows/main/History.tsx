@@ -1,21 +1,20 @@
 import { History as HistoryIcon } from "lucide-react";
 import { Badge, Card, Empty } from "../../components/ui";
-import { fmtDateTime, fmtScore, KIND_LABEL, type PageProps } from "./shared";
+import { fmtDateTime, fmtScore, getKindLabel, type PageProps } from "./shared";
 import { useI18n } from "../../lib/i18n";
 
 /** Lượt thi gần nhất của mỗi kỳ thi (API hiện chỉ trả lượt gần nhất). */
 export default function History({ data, loading }: PageProps) {
-  const { t, lang } = useI18n();
-  const isEn = lang === "en";
+  const { t } = useI18n();
 
   const getStatusLabel = (status: string) => {
     switch (status) {
       case "IN_PROGRESS":
-        return { label: isEn ? "In Progress" : "Đang làm", tone: "danger" as const };
+        return { label: t("main.history.stInProgress"), tone: "danger" as const };
       case "SUBMITTED":
-        return { label: isEn ? "Submitted" : "Đã nộp", tone: "info" as const };
+        return { label: t("main.history.stSubmitted"), tone: "info" as const };
       case "GRADED":
-        return { label: isEn ? "Graded" : "Đã chấm", tone: "success" as const };
+        return { label: t("main.history.stGraded"), tone: "success" as const };
       default:
         return { label: status, tone: "neutral" as const };
     }
@@ -59,7 +58,7 @@ export default function History({ data, loading }: PageProps) {
                         {e.course.name} · {e.course.code}
                       </p>
                     </td>
-                    <td className="px-2 text-fg">{KIND_LABEL[e.type]}</td>
+                    <td className="px-2 text-fg">{getKindLabel(e.type)}</td>
                     <td className="px-2 font-mono text-fg">{fmtDateTime(a.started_at)}</td>
                     <td className="px-2 font-mono text-fg">{fmtDateTime(a.submitted_at)}</td>
                     <td className="px-2">

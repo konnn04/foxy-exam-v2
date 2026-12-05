@@ -60,7 +60,7 @@ export function ChatPanel({ incoming }: { incoming: { id: string; message: strin
       merge([r.data]);
       setText("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Không gửi được.");
+      setError(e instanceof Error ? e.message : t("chat.sendFailed"));
     }
   };
 

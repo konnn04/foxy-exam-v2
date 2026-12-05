@@ -66,7 +66,7 @@ final class ViolationCatalog
      * Centralized rule parameters (severity, cooldown_seconds, threshold_seconds, lock_screen) for all 30 violation types.
      */
     public const RULES = [
-        'FACE_MISMATCH' => ['severity' => 'HIGH', 'cooldown_seconds' => 20, 'threshold_seconds' => 3, 'locks_screen' => false],
+        'FACE_MISMATCH' => ['severity' => 'HIGH', 'cooldown_seconds' => 20, 'threshold_seconds' => 3, 'locks_screen' => true],
         'MULTIPLE_PEOPLE' => ['severity' => 'HIGH', 'cooldown_seconds' => 15, 'threshold_seconds' => 2, 'locks_screen' => false],
         'NO_FACE_DETECTED' => ['severity' => 'MEDIUM', 'cooldown_seconds' => 15, 'threshold_seconds' => 4, 'locks_screen' => false],
         'LOOKING_AWAY' => ['severity' => 'LOW', 'cooldown_seconds' => 15, 'threshold_seconds' => 3, 'locks_screen' => false],

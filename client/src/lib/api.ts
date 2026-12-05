@@ -691,7 +691,7 @@ export interface MobileViewer {
 /** Credentials to watch the student's linked phone; data is null when no phone was linked for this exam. */
 export const getMobileViewer = (examId: number) => request<{ success: boolean; data: MobileViewer | null }>(`/student/exams/${examId}/mobile-camera`);
 
-export const attachViolationClip = (body: { type: string; at_ms: number; clips: { camera?: string; screen?: string }; from_ms: number; to_ms: number }) =>
+export const attachViolationClip = (body: { type: string; at_ms: number; clips: { camera?: string; screen?: string; phone?: string }; from_ms: number; to_ms: number }) =>
   request<{ success: boolean }>("/student/violation-clip", { method: "POST", body: JSON.stringify(body) });
 
 export interface ChatMessage {

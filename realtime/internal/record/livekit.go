@@ -180,6 +180,8 @@ type Egress interface {
 	// StartTrack records one published track of a participant (source CAMERA, SCREEN_SHARE or MICROPHONE) into an S3
 	// file, as is: the encoded stream is copied, never decoded or re-encoded.
 	StartTrack(ctx context.Context, room, identity, source string, filepath string) (egressID string, err error)
+	// TrackSID names the track of that source the participant publishes now (a reconnect publishes a new one).
+	TrackSID(ctx context.Context, room, identity, source string) (string, error)
 	Stop(ctx context.Context, egressID string) error
 }
 
@@ -312,6 +314,10 @@ func (e *HTTPEgress) StartTrack(ctx context.Context, room, identity, source stri
 		return "", errors.New("livekit egress: empty egress id")
 	}
 	return info.EgressID, nil
+}
+
+func (e *HTTPEgress) TrackSID(ctx context.Context, room, identity, source string) (string, error) {
+	return e.trackSID(ctx, room, identity, source)
 }
 
 func (e *HTTPEgress) Stop(ctx context.Context, egressID string) error {

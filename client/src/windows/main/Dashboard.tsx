@@ -2,7 +2,7 @@ import { Activity, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Clock, Fi
 import { Button, Card, CardHeader, Empty, cx } from "../../components/ui";
 import { useState } from "react";
 import { ReviewDialog } from "../../components/ReviewDialog";
-import { examState, fmtDate, fmtScore, fmtTime, fromNow, KIND_LABEL, KindIcon, type PageProps } from "./shared";
+import { examState, fmtDate, fmtScore, fmtTime, fromNow, getKindLabel, KindIcon, type PageProps } from "./shared";
 import { useI18n } from "../../lib/i18n";
 
 export default function Dashboard({ data, loading, startingId, onStart, onNavigate, device }: PageProps) {
@@ -100,7 +100,7 @@ export default function Dashboard({ data, loading, startingId, onStart, onNaviga
                           <Clock size={11} /> {t("main.dashboard.minutes", { duration: e.duration_minutes })}
                         </span>
                         <span className="flex items-center gap-1">
-                          <KindIcon kind={e.type} size={11} /> {KIND_LABEL[e.type]}
+                          <KindIcon kind={e.type} size={11} /> {getKindLabel(e.type)}
                         </span>
                       </p>
                     </div>

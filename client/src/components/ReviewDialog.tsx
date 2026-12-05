@@ -13,7 +13,7 @@ function chosen(a: ReviewAnswer): string {
     const picked = a.options.filter((o) => ids.has(o.id)).map((o) => o.content);
     if (picked.length) return picked.join(" · ");
   }
-  return a.answer_content?.trim() || "(để trống)";
+  return a.answer_content?.trim() || t("review.blank");
 }
 
 /** The student's own submitted paper after the exam: their answers, the key, the score of each question and the teacher's comment. */

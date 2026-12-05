@@ -10,7 +10,8 @@ import { clipProfile } from "./media";
  * The streams are cloned and scaled down first so the live publishing is untouched; the camera clip carries the
  * microphone when the exam records audio.
  *
- * Cost: two low-resolution VP8 encoders per source (camera 640x360 @ 10 fps, screen 1280x720 @ 5 fps). When the machine
+ * The phone camera arrives over LiveKit and is recorded the same way (it waits until the phone is connected).
+ * Cost: two low-resolution VP8 encoders per source (cameras 640x360 @ 10 fps, screen 1280x720 @ 5 fps). When the machine
  * is busy (CPU above HOT_CPU for a few samples) the free-running recorders stop and the clips are skipped until the load
  * falls under COOL_CPU: the full session recording (server side, no client CPU) still covers the moment.
  */
@@ -22,7 +23,7 @@ const HOT_CPU = 85;
 const COOL_CPU = 65;
 const HOT_SAMPLES = 3;
 
-type Source = "camera" | "screen";
+type Source = "camera" | "screen" | "phone";
 
 function mime(audio: boolean): string {
   const list = audio ? ["video/webm;codecs=vp8,opus", "video/webm"] : ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm"];
@@ -169,6 +170,7 @@ class Lane {
 export interface ClipResult {
   camera?: Blob;
   screen?: Blob;
+  phone?: Blob;
   fromMs: number;
   toMs: number;
 }
@@ -177,10 +179,10 @@ let lanes: Lane[] = [];
 const bySource = new Map<Source, Lane>();
 let lastClip = 0;
 
-export function startClipRecorder(opts: { camera: boolean; screen: boolean }) {
+export function startClipRecorder(opts: { camera: boolean; screen: boolean; phone?: boolean }) {
   stopClipRecorder();
   if (typeof MediaRecorder === "undefined") return;
-  for (const src of ["camera", "screen"] as const) {
+  for (const src of ["camera", "screen", "phone"] as const) {
     if (!opts[src]) continue;
     const lane = new Lane(src);
     lane.start();

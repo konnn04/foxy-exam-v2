@@ -85,12 +85,6 @@ export function ExamStateBadge({ exam }: { exam: CourseExam }) {
   }
 }
 
-export const KIND_LABEL: Record<ExamKind, string> = {
-  PROGRAMMING: "Lập trình",
-  QUIZ: "Trắc nghiệm",
-  HYBRID: "Hỗn hợp",
-};
-
 export function getKindLabel(kind: ExamKind): string {
   return translate(kind === "PROGRAMMING" ? "main.kind.programming" : kind === "QUIZ" ? "main.kind.quiz" : "main.kind.hybrid");
 }
@@ -100,14 +94,6 @@ export function KindIcon({ kind, size = 15 }: { kind: ExamKind; size?: number })
   if (kind === "QUIZ") return <ListChecks size={size} />;
   return <Layers size={size} />;
 }
-
-/** Icon các cơ chế giám sát mà kỳ thi yêu cầu (`monitoring_config`). */
-export const MONITOR_FLAGS = [
-  { key: "ai_face_check", label: "Xác thực khuôn mặt (AI)", icon: ScanFace },
-  { key: "prevent_tab_switch", label: "Chặn chuyển cửa sổ", icon: AppWindowIcon },
-  { key: "prevent_paste", label: "Chặn dán từ ngoài", icon: ClipboardX },
-  { key: "track_keystroke_dynamics", label: "Ghi nhận nhịp gõ phím", icon: Keyboard },
-] as const;
 
 export function getMonitorFlags() {
   return [
@@ -158,23 +144,14 @@ export function fmtDateTime(iso: string | null) {
 /** "4 hours later", "2 days ago"... */
 export function fromNow(iso: string | null, now = Date.now()) {
   if (!iso) return "";
-  const isEn = getLang() === "en";
   const diff = Date.parse(iso) - now;
   const abs = Math.abs(diff);
   const min = 60_000;
-  const [v, unit] =
-    abs < min
-      ? [0, isEn ? "m" : "phút"]
-      : abs < 60 * min
-      ? [Math.round(abs / min), isEn ? "m" : "phút"]
-      : abs < 24 * 60 * min
-      ? [Math.round(abs / (60 * min)), isEn ? "h" : "giờ"]
-      : [Math.round(abs / (24 * 60 * min)), isEn ? "d" : "ngày"];
-  if (v === 0) return isEn ? "now" : "bây giờ";
-  if (isEn) {
-    return diff > 0 ? `in ${v} ${unit}` : `${v} ${unit} ago`;
-  }
-  return diff > 0 ? `${v} ${unit} nữa` : `${v} ${unit} trước`;
+  const rtf = new Intl.RelativeTimeFormat(getLang(), { numeric: "auto" });
+  if (abs < min) return rtf.format(0, "minute");
+  if (abs < 60 * min) return rtf.format(Math.round(diff / min), "minute");
+  if (abs < 24 * 60 * min) return rtf.format(Math.round(diff / (60 * min)), "hour");
+  return rtf.format(Math.round(diff / (24 * 60 * min)), "day");
 }
 
 export function initials(name: string) {

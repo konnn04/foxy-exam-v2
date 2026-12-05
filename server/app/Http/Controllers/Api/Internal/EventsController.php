@@ -51,8 +51,9 @@ class EventsController extends Controller
         $stats = ['violations' => 0, 'oplogs' => 0, 'heartbeats' => 0, 'duplicates' => 0, 'skipped' => 0];
         $points = []; // attempt id => risk points to add
         $clipAsks = []; // violations found by a server-side detector: the candidate's app cuts the clip around them
+        $idLocks = []; // someone else's face: the paper is covered until the candidate verifies again
 
-        DB::transaction(function () use ($violations, $oplogs, $heartbeats, $attempts, &$stats, &$points, &$clipAsks) {
+        DB::transaction(function () use ($violations, $oplogs, $heartbeats, $attempts, &$stats, &$points, &$clipAsks, &$idLocks) {
             $seen = array_fill_keys(
                 Violation::withoutGlobalScopes()->whereIn('client_event_id', $this->clientIds($violations, $oplogs))->pluck('client_event_id')->all(),
                 true,
@@ -87,6 +88,9 @@ class EventsController extends Controller
                 $stats['violations']++;
                 if (str_starts_with($cid, 'agent:') && !empty(($attempt->exam?->monitoring_config ?? [])['violation_clips'])) {
                     $clipAsks[] = [$attempt, $v['violation_type'], $this->at($v['occurred_at'] ?? null)->getTimestampMs()];
+                }
+                if (str_starts_with($cid, 'agent:') && $v['violation_type'] === 'FACE_MISMATCH') {
+                    $idLocks[] = $attempt;
                 }
             }
 
@@ -170,6 +174,11 @@ class EventsController extends Controller
                 'violation_type' => $type,
                 'violation_at' => $atMs,
             ]]);
+        }
+
+        foreach ($idLocks as $attempt) {
+            IdentityCheck::forget($attempt->exam, $attempt->user);
+            app(\App\Services\Realtime::class)->signal($attempt, ['command' => ['id' => 'idlock-' . bin2hex(random_bytes(4)), 'type' => 'ID_LOCK']]);
         }
 
         return response()->json(['success' => true, ...$stats]);
