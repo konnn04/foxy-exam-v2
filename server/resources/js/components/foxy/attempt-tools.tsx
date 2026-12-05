@@ -59,7 +59,7 @@ function captureActiveVideoSnapshots(): Record<string, string> {
   videos.forEach((v) => {
     if (!v.videoWidth || !v.videoHeight) return;
     const rawKind = (v.getAttribute('data-stream-kind') ?? '').toLowerCase();
-    const key = rawKind.includes('màn hình') ? 'screen' : rawKind.includes('phụ') ? 'phone' : 'camera';
+    const key = rawKind.includes('màn hình') ? 'screen' : rawKind.includes('phụ') || rawKind.includes('điện thoại') ? 'phone' : 'camera';
     try {
       const canvas = document.createElement('canvas');
       const scale = Math.min(1, 640 / v.videoWidth);
@@ -83,19 +83,17 @@ export function AttemptTools({
   running,
   chatSeq,
   deviceInfo,
+  onManual,
 }: {
   attemptId: number;
   running: boolean;
   chatSeq?: number;
   deviceInfo?: Record<string, unknown> | null;
+  /** opens the manual violation form (it lives on the page, next to the videos) */
+  onManual: () => void;
 }) {
   const dialog = useDialog();
   const [chatOpen, setChatOpen] = useState(running);
-  const [open, setOpen] = useState(false);
-  const [severity, setSeverity] = useState('MEDIUM');
-  const [message, setMessage] = useState('');
-  const [capturedShots, setCapturedShots] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
 
   const [reportOpen, setReportOpen] = useState(false);
   const [reportNote, setReportNote] = useState('');
@@ -190,28 +188,6 @@ export function AttemptTools({
     }
   };
 
-  const openManualModal = () => {
-    setCapturedShots(captureActiveVideoSnapshots());
-    setOpen(true);
-  };
-
-  const save = () => {
-    setBusy(true);
-    router.post(
-      `/admin/attempts/${attemptId}/violations`,
-      { severity, message, snapshots: Object.keys(capturedShots).length > 0 ? capturedShots : undefined },
-      {
-        preserveScroll: true,
-        onSuccess: () => {
-          setOpen(false);
-          setMessage('');
-          setCapturedShots({});
-        },
-        onFinish: () => setBusy(false),
-      },
-    );
-  };
-
   const sendReport = () => {
     setSendingReport(true);
     router.post(
@@ -272,7 +248,7 @@ export function AttemptTools({
             >
               <Cpu className="size-4" /> Tiến trình trên máy ({processes.length})
             </DropdownMenuItem>
-            <DropdownMenuItem className="cursor-pointer gap-2" onClick={openManualModal}>
+            <DropdownMenuItem className="cursor-pointer gap-2" onClick={onManual}>
               <Flag className="size-4" /> Ghi vi phạm thủ công
             </DropdownMenuItem>
             <DropdownMenuItem className="cursor-pointer gap-2" onClick={verify}>
@@ -323,64 +299,6 @@ export function AttemptTools({
       </div>
 
       <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        width={460}
-        title="Ghi vi phạm thủ công"
-        desc="Dành cho điều giám thị tự quan sát được. Vi phạm được xác nhận ngay và tính vào điểm rủi ro."
-        footer={
-          <>
-            <FxButton onClick={() => setOpen(false)}>Hủy</FxButton>
-            <FxButton variant="primary" onClick={save} disabled={busy || !message.trim()}>
-              Ghi nhận
-            </FxButton>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-3">
-          <Field label="Mức độ">
-            <FxSelect value={severity} onChange={(e) => setSeverity(e.target.value)}>
-              {SEVERITIES.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </FxSelect>
-          </Field>
-          <Field label="Mô tả">
-            <FxTextarea value={message} maxLength={500} rows={3} onChange={(e) => setMessage(e.target.value)} placeholder="Ví dụ: Thí sinh liên tục nhìn sang bài bạn bên cạnh." />
-          </Field>
-          {Object.keys(capturedShots).length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="flex items-center gap-1 font-medium text-foreground">
-                  <Camera className="size-3.5 text-primary" />
-                  Ảnh chụp tức thời từ các góc video đang hiển thị ({Object.keys(capturedShots).length} khung)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCapturedShots(captureActiveVideoSnapshots())}
-                  className="text-[11px] font-medium text-primary hover:underline"
-                >
-                  Chụp lại khung hiện tại
-                </button>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {Object.entries(capturedShots).map(([k, url]) => (
-                  <div key={k} className="relative overflow-hidden rounded border border-border bg-black">
-                    <img src={url} alt={k} className="aspect-video w-full object-cover" />
-                    <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                      {k === 'screen' ? 'Màn hình' : k === 'phone' ? 'Cam phụ' : 'Cam chính'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </Modal>
-
-      <Modal
         open={reportOpen}
         onClose={() => setReportOpen(false)}
         width={480}
@@ -421,8 +339,8 @@ export function AttemptTools({
         open={warnOpen}
         onClose={() => setWarnOpen(false)}
         width={460}
-        title="Gửi cảnh báo hiển thị trực tiếp trên màn hình thí sinh"
-        desc="Thông điệp này sẽ bật nổi (Banner cảnh báo màu vàng) ngay trên giao diện làm bài của thí sinh và lưu vào nhật ký trao đổi."
+        title="Nhắc nhở thí sinh"
+        desc="Lời nhắc hiện ngay trên màn hình làm bài của thí sinh và được lưu vào phần trao đổi."
         footer={
           <>
             <FxButton onClick={() => setWarnOpen(false)}>Hủy</FxButton>
@@ -469,8 +387,8 @@ export function AttemptTools({
         open={procOpen}
         onClose={() => setProcOpen(false)}
         width={680}
-        title="Danh sách tiến trình đang chạy trên máy thí sinh (Remote Process Inspector)"
-        desc="Giám thị có thể làm mới danh sách tiến trình thời gian thực và buộc dừng (Kill) các phần mềm khả nghi từ xa."
+        title="Tiến trình đang chạy trên máy thí sinh"
+        desc="Làm mới để lấy danh sách mới nhất từ máy thí sinh. Có thể buộc tắt phần mềm khả nghi trong khi thi."
       >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -528,7 +446,7 @@ export function AttemptTools({
                   <tr className="border-b border-border bg-surface text-[11px] text-muted-foreground">
                     <th className="w-20 px-3 py-2 font-mono">PID</th>
                     <th className="w-20 px-2 py-2 font-mono">PPID</th>
-                    <th className="px-3 py-2">Tên tiến trình (Executable)</th>
+                    <th className="px-3 py-2">Tên tiến trình</th>
                     {running && <th className="w-28 px-3 py-2 text-right">Thao tác</th>}
                   </tr>
                 </thead>
@@ -572,5 +490,95 @@ export function AttemptTools({
         </div>
       </Modal>
     </Panel>
+  );
+}
+
+/**
+ * A violation the proctor saw. `at` is the moment of the videos being watched (absolute ms), or null for "now";
+ * a still of every video on the page is attached.
+ */
+export function ManualViolationModal({ attemptId, open, at, atLabel, onClose }: { attemptId: number; open: boolean; at: number | null; atLabel?: string; onClose: () => void }) {
+  const [severity, setSeverity] = useState('MEDIUM');
+  const [message, setMessage] = useState('');
+  const [shots, setShots] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  React.useEffect(() => {
+    if (open) setShots(captureActiveVideoSnapshots());
+  }, [open]);
+
+  const save = () => {
+    setBusy(true);
+    router.post(
+      `/admin/attempts/${attemptId}/violations`,
+      { severity, message, at: at !== null ? new Date(at).toISOString() : undefined, snapshots: Object.keys(shots).length > 0 ? shots : undefined },
+      {
+        preserveScroll: true,
+        onSuccess: () => {
+          onClose();
+          setMessage('');
+          setShots({});
+        },
+        onFinish: () => setBusy(false),
+      },
+    );
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      width={520}
+      title="Ghi vi phạm thủ công"
+      desc={
+        at !== null
+          ? `Ghi tại thời điểm ${atLabel ?? new Date(at).toLocaleTimeString('vi-VN')} của video đang xem. Vi phạm được xác nhận ngay và tính vào điểm rủi ro.`
+          : 'Dành cho điều giám thị tự quan sát được. Vi phạm được xác nhận ngay và tính vào điểm rủi ro.'
+      }
+      footer={
+        <>
+          <FxButton onClick={onClose}>Hủy</FxButton>
+          <FxButton variant="primary" onClick={save} disabled={busy || !message.trim()}>
+            Ghi nhận
+          </FxButton>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label="Mức độ">
+          <FxSelect value={severity} onChange={(e) => setSeverity(e.target.value)}>
+            {SEVERITIES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </FxSelect>
+        </Field>
+        <Field label="Mô tả">
+          <FxTextarea value={message} maxLength={500} rows={3} onChange={(e) => setMessage(e.target.value)} placeholder="Ví dụ: Thí sinh liên tục nhìn sang bài bạn bên cạnh." />
+        </Field>
+        {Object.keys(shots).length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="flex items-center gap-1 font-medium text-foreground">
+                <Camera className="size-3.5 text-primary" />
+                Ảnh chụp kèm theo ({Object.keys(shots).length})
+              </span>
+              <button type="button" onClick={() => setShots(captureActiveVideoSnapshots())} className="text-[11px] font-medium text-primary hover:underline">
+                Chụp lại
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {Object.entries(shots).map(([k, url]) => (
+                <figure key={k} className="overflow-hidden rounded border border-border bg-black">
+                  <img src={url} alt={k} className="aspect-video w-full object-cover" />
+                  <figcaption className="bg-card px-1.5 py-1 text-[10px] font-medium">{k === 'screen' ? 'Màn hình' : k === 'phone' ? 'Camera điện thoại' : 'Camera chính'}</figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }

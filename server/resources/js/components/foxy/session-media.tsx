@@ -1,10 +1,12 @@
 import {
+  Expand,
   FastForward,
-  Image as ImageIcon,
+  Flag,
   LayoutGrid,
   Loader2,
-  Maximize2,
+  Maximize,
   Minimize2,
+  Maximize2,
   Monitor,
   Pause,
   PictureInPicture2,
@@ -15,10 +17,14 @@ import {
   Scissors,
   Smartphone,
   Video,
+  Volume1,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { type RemoteTrack } from 'livekit-client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal } from '@/components/foxy/ui';
+import { Hint, Modal } from '@/components/foxy/ui';
+import { ViolationEvidence } from '@/components/foxy/violation-evidence';
 import { useAttemptLiveVideo } from '@/hooks/use-live-video';
 import { useAttemptRecordings, type RecordingInfo } from '@/hooks/use-recordings';
 import { cn } from '@/lib/utils';
@@ -29,6 +35,13 @@ const DRIFT_S = 0.35;
 const RATES = [0.5, 1, 1.5, 2, 4];
 
 type StreamKey = 'camera' | 'screen' | 'camera2';
+type Size = 'grid' | 'primary' | 'full';
+
+const SIZE_CLASS: Record<Size, string> = {
+  grid: 'aspect-[16/10]',
+  primary: 'aspect-video max-h-[480px]',
+  full: 'max-h-[72vh] min-h-[40vh]',
+};
 
 function pick(list: RecordingInfo[], at: number | null): RecordingInfo | null {
   if (list.length === 0) return null;
@@ -45,21 +58,71 @@ interface Clock {
   rate: number;
 }
 
+interface Audio {
+  volume: number;
+  muted: boolean;
+}
+
+/** The small buttons in the corner of a video tile: open it large, or put it full screen. */
+function TileActions({ onExpand, target }: { onExpand?: () => void; target: React.RefObject<HTMLDivElement | null> }) {
+  const full = () => {
+    const el = target.current;
+    if (!el) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void el.requestFullscreen().catch(() => undefined);
+  };
+  return (
+    <span className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+      {onExpand && (
+        <Hint text="Xem lớn">
+          <button
+            type="button"
+            aria-label="Xem lớn"
+            onClick={(e) => {
+              e.stopPropagation();
+              onExpand();
+            }}
+            className="rounded bg-black/65 p-1.5 text-white hover:bg-black/85"
+          >
+            <Expand className="size-3.5" />
+          </button>
+        </Hint>
+      )}
+      <Hint text="Toàn màn hình">
+        <button
+          type="button"
+          aria-label="Toàn màn hình"
+          onClick={(e) => {
+            e.stopPropagation();
+            full();
+          }}
+          className="rounded bg-black/65 p-1.5 text-white hover:bg-black/85"
+        >
+          <Maximize className="size-3.5" />
+        </button>
+      </Hint>
+    </span>
+  );
+}
+
 /** Attach a LiveKit RemoteTrack to a `<video>` element. */
 function LiveStreamTile({
   track,
   label,
   icon: Icon,
-  isPrimary,
+  size = 'grid',
   onSelectPrimary,
+  onExpand,
 }: {
   track?: RemoteTrack;
   label: string;
   icon: typeof Video;
-  isPrimary?: boolean;
+  size?: Size;
   onSelectPrimary?: () => void;
+  onExpand?: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -72,26 +135,16 @@ function LiveStreamTile({
 
   return (
     <div
+      ref={box}
       onDoubleClick={onSelectPrimary}
-      title={onSelectPrimary ? 'Nháy đúp để đưa luồng này lên màn hình chính' : undefined}
-      className={cn(
-        'relative overflow-hidden rounded-[10px] border border-border bg-black select-none',
-        onSelectPrimary && 'cursor-pointer',
-      )}
+      className={cn('group relative overflow-hidden rounded-[10px] border border-border bg-black select-none', onSelectPrimary && 'cursor-pointer')}
     >
       {track ? (
-        <video
-          ref={ref}
-          data-stream-kind={label}
-          autoPlay
-          playsInline
-          muted
-          className={cn('w-full bg-black object-contain', isPrimary ? 'aspect-video max-h-[460px]' : 'aspect-[16/10]')}
-        />
+        <video ref={ref} data-stream-kind={label} autoPlay playsInline muted className={cn('w-full bg-black object-contain', SIZE_CLASS[size])} />
       ) : (
-        <div className={cn('flex flex-col items-center justify-center gap-1.5 bg-zinc-950 text-xs text-white/65', isPrimary ? 'aspect-video' : 'aspect-[16/10]')}>
+        <div className={cn('flex flex-col items-center justify-center gap-1.5 bg-zinc-950 text-xs text-white/65', size === 'full' ? 'h-[60vh]' : 'aspect-video')}>
           <Icon className="size-5 opacity-60" />
-          <span>Đang chờ tín hiệu trực tiếp ({label})…</span>
+          <span>Đang chờ tín hiệu: {label}</span>
         </div>
       )}
       <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">
@@ -99,6 +152,7 @@ function LiveStreamTile({
         <Icon className="size-3" />
         {label}
       </span>
+      {track && <TileActions onExpand={onExpand} target={box} />}
     </div>
   );
 }
@@ -113,8 +167,10 @@ function Player({
   label,
   icon: Icon,
   onClip,
-  isPrimary,
+  size = 'grid',
+  audio,
   onSelectPrimary,
+  onExpand,
 }: {
   rec: RecordingInfo | null;
   clock: Clock;
@@ -124,12 +180,23 @@ function Player({
   label: string;
   icon: typeof Video;
   onClip?: () => void;
-  isPrimary?: boolean;
+  size?: Size;
+  /** only one player carries the sound (the main camera, where the microphone is recorded) */
+  audio?: Audio | null;
   onSelectPrimary?: () => void;
+  onExpand?: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const started = rec?.started_at ?? null;
   const inside = started !== null && clock.t !== null && clock.t >= started && (!rec?.ended_at || clock.t <= rec.ended_at + 2000);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.muted = !audio || audio.muted || audio.volume === 0;
+    if (audio) el.volume = audio.volume;
+  }, [audio]);
 
   useEffect(() => {
     const el = ref.current;
@@ -157,16 +224,9 @@ function Player({
   }, [rec?.id, started, clock.t, clock.playing, clock.rate, inside, scrubbing]);
 
   return (
-    <div
-      onDoubleClick={onSelectPrimary}
-      title={onSelectPrimary ? 'Nháy đúp để đổi góc nhìn chính / phụ (PiP)' : undefined}
-      className={cn(
-        'overflow-hidden rounded-[10px] border border-border bg-black select-none',
-        onSelectPrimary && 'cursor-pointer',
-      )}
-    >
+    <div ref={box} onDoubleClick={onSelectPrimary} className={cn('group overflow-hidden rounded-[10px] border border-border bg-black select-none', onSelectPrimary && 'cursor-pointer')}>
       {rec?.url ? (
-        <div className="relative">
+        <div className="relative flex items-center justify-center">
           <video
             ref={ref}
             data-stream-kind={label}
@@ -175,7 +235,7 @@ function Player({
             muted
             playsInline
             preload="metadata"
-            className={cn('w-full bg-black object-contain', isPrimary ? 'aspect-video max-h-[480px]' : 'aspect-[16/10]')}
+            className={cn('w-full bg-black object-contain', SIZE_CLASS[size])}
             onTimeUpdate={(e) => lead && inside && !scrubbing && started !== null && onTick(started + e.currentTarget.currentTime * 1000)}
           />
           <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded bg-black/65 px-2 py-[3px] text-xs font-semibold text-white">
@@ -183,35 +243,29 @@ function Player({
             {label}
           </span>
           {!inside && clock.t !== null && (
-            <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/60 text-xs text-white/80">
-              Không có bản ghi ở thời điểm này
-            </span>
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/60 text-xs text-white/80">Không có bản ghi ở thời điểm này</span>
           )}
+          <TileActions onExpand={onExpand} target={box} />
           {onClip && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onClip();
-              }}
-              title="Cắt clip quanh thời điểm đang xem và tải về"
-              className="absolute bottom-2 right-2 flex items-center gap-1 rounded bg-black/65 px-2 py-1 text-[11px] font-semibold text-white hover:bg-black/80"
-            >
-              <Scissors className="size-3" /> Clip
-            </button>
+            <Hint text="Cắt đoạn 30 giây quanh thời điểm đang xem và tải về">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClip();
+                }}
+                className="absolute bottom-2 right-2 flex items-center gap-1 rounded bg-black/65 px-2 py-1 text-[11px] font-semibold text-white hover:bg-black/80"
+              >
+                <Scissors className="size-3" /> Cắt đoạn
+              </button>
+            </Hint>
           )}
         </div>
       ) : (
         <div className="flex h-12 items-center gap-2 px-3 text-xs text-white/70">
           <Icon className="size-3.5" />
           <span className="font-semibold text-white">{label}</span>
-          <span>
-            {rec
-              ? rec.status === 'recording' || rec.status === 'pending_upload'
-                ? 'Đang ghi hình & xử lý luồng…'
-                : 'Bản ghi chưa sẵn sàng'
-              : 'Không có bản ghi'}
-          </span>
+          <span>{rec ? (rec.status === 'recording' || rec.status === 'pending_upload' ? 'Đang ghi hình và xử lý' : 'Bản ghi chưa sẵn sàng') : 'Không có bản ghi'}</span>
         </div>
       )}
     </div>
@@ -224,11 +278,9 @@ const mmss = (ms: number) => {
 };
 
 /**
- * Multi-stream Session Video & Evidence Viewer:
- * - Realtime Live mode (Camera + Screen + Secondary Mobile Camera via LiveKit) when `running` is true
- * - Synchronized Playback mode (Camera + Screen + Secondary Mobile Camera slaved to one master clock with offset compensation)
- * - Grid layout (3 streams side-by-side) OR PiP layout (1 main view + 2 switchable overlay views)
- * - Synchronized 10s violation clips playback + Realtime Async Evidence Render status & auto-polling
+ * The videos of one attempt: live (camera, screen and phone through LiveKit) while it runs, or the recordings played
+ * together on one clock. A tile opens large or full screen; the main camera carries the sound. The page can move the
+ * clock (`seek`), follow it (`onClock`) and offer a manual violation at the moment being watched (`onFlag`).
  */
 export function SessionMedia({
   examId,
@@ -245,6 +297,10 @@ export function SessionMedia({
   config,
   refreshKey,
   publicEndpoint,
+  hideEvidence,
+  seek,
+  onClock,
+  onFlag,
 }: {
   examId: number;
   attemptId: number;
@@ -260,6 +316,12 @@ export function SessionMedia({
   config?: { ai_face_check?: boolean; require_screen?: boolean; extra_camera?: string } | null;
   refreshKey?: string | number;
   publicEndpoint?: string;
+  /** the evidence of the selected violation is shown elsewhere on the page */
+  hideEvidence?: boolean;
+  /** move the clock to `t` (absolute ms); `n` changes for every request so the same time can be asked twice */
+  seek?: { t: number; n: number } | null;
+  onClock?: (t: number | null) => void;
+  onFlag?: (t: number) => void;
 }) {
   const { items, state, clip, reload } = useAttemptRecordings(examId, attemptId, refreshKey, publicEndpoint);
   const atMs = at ? new Date(at).getTime() : null;
@@ -267,21 +329,17 @@ export function SessionMedia({
   const [sourceMode, setSourceMode] = useState<'playback' | 'live'>(() => (running && !at ? 'live' : 'playback'));
   const [layoutMode, setLayoutMode] = useState<'grid' | 'pip'>('grid');
   const [primaryKey, setPrimaryKey] = useState<StreamKey>('screen');
+  const [expanded, setExpanded] = useState<StreamKey | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [audio, setAudio] = useState<Audio>({ volume: 0.8, muted: true });
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [clock, setClock] = useState<Clock>({ t: null, playing: false, rate: 1 });
   const [clipError, setClipError] = useState('');
-  const [zoom, setZoom] = useState<{ url: string; label: string } | null>(null);
 
-  // Synced 10s violation clip refs (when both camera & screen clips exist for the selected violation)
-  const clipVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
-
-  // Subscribe to LiveKit streams only when proctor switches to "Trực tiếp (Realtime)" mode
   const live = useAttemptLiveVideo(attemptId, running && sourceMode === 'live' && !publicEndpoint);
 
-  // Choosing a violation automatically switches to playback/evidence view and moves the shared clock to 3s before it
   useEffect(() => {
     if (atMs !== null) {
       setSourceMode('playback');
@@ -290,18 +348,26 @@ export function SessionMedia({
   }, [atMs]);
 
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
+    if (!seek) return;
+    setSourceMode('playback');
+    setClock((c) => ({ ...c, t: seek.t, playing: false }));
+  }, [seek]);
+
+  const tSec = clock.t === null ? null : Math.round(clock.t / 1000);
+  useEffect(() => {
+    onClock?.(tSec === null ? null : tSec * 1000);
+  }, [tSec]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(document.fullscreenElement === containerRef.current);
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      void containerRef.current.requestFullscreen().catch(() => undefined);
-    } else {
-      void document.exitFullscreen().catch(() => undefined);
-    }
+    if (!document.fullscreenElement) void containerRef.current.requestFullscreen().catch(() => undefined);
+    else void document.exitFullscreen().catch(() => undefined);
   };
 
   const byKind = useMemo(() => {
@@ -315,15 +381,13 @@ export function SessionMedia({
     screen: !!config?.require_screen,
     camera2: (config?.extra_camera ?? 'off') !== 'off',
   };
-  const tiles = ([
+  const tiles = [
     { key: 'camera' as const, label: 'Camera chính', icon: Video },
     { key: 'screen' as const, label: 'Màn hình', icon: Monitor },
-    { key: 'camera2' as const, label: 'Camera phụ (Điện thoại)', icon: Smartphone },
-  ]).filter(
+    { key: 'camera2' as const, label: 'Camera điện thoại', icon: Smartphone },
+  ].filter(
     (t) =>
       state !== 'loading' &&
-      // only a stream the exam asked for, or one that really exists (a finished/ready recording, or a live track):
-      // a record that is merely "starting" or "failed" must not create an empty tile
       ((config ? asked[t.key] : t.key !== 'camera2') || byKind[t.key].some((r) => r.status === 'ready') || (sourceMode === 'live' && !!live.tracks[t.key])),
   );
 
@@ -333,10 +397,9 @@ export function SessionMedia({
     .map((x) => ({ from: x.rec!.started_at!, to: x.rec!.ended_at ?? x.rec!.started_at! + Math.max(1000, x.rec!.duration_ms) }));
   const from = spans.length ? Math.min(...spans.map((x) => x.from)) : 0;
   const to = spans.length ? Math.max(...spans.map((x) => x.to)) : 0;
-  const leadKey = shown.find(
-    (x) => x.rec?.url && x.rec.started_at && clock.t !== null && clock.t >= x.rec.started_at && (!x.rec.ended_at || clock.t <= x.rec.ended_at),
-  )?.key;
+  const leadKey = shown.find((x) => x.rec?.url && x.rec.started_at && clock.t !== null && clock.t >= x.rec.started_at && (!x.rec.ended_at || clock.t <= x.rec.ended_at))?.key;
   const move = (deltaMs: number) => setClock((c) => ({ ...c, t: Math.min(to, Math.max(from, (c.t ?? from) + deltaMs)) }));
+  const soundKey: StreamKey = shown.some((s) => s.key === 'camera') ? 'camera' : (shown[0]?.key ?? 'camera');
 
   const download = async (rec: RecordingInfo) => {
     setClipError('');
@@ -345,197 +408,226 @@ export function SessionMedia({
       const url = await clip(rec, centre / 1000 - CLIP_PAD_S, centre / 1000 + CLIP_PAD_S);
       window.open(url, '_blank', 'noopener');
     } catch (e) {
-      setClipError(e instanceof Error ? e.message : 'Không cắt được clip.');
+      setClipError(e instanceof Error ? e.message : 'Không cắt được đoạn video.');
     }
   };
 
-  // Evidence snapshots for the selected violation (screen, camera, phone)
-  const expectedEvidenceIds = useMemo(() => {
-    const ids: string[] = [];
-    if (evidenceId) ids.push(evidenceId);
-    if (evidenceSet) Object.values(evidenceSet).forEach((id) => id && ids.push(id));
-    if (clips) Object.values(clips).forEach((id) => id && ids.push(id));
-    return ids;
-  }, [evidenceId, evidenceSet, clips]);
-
-  const shots = ([
-    ['screen', 'Màn hình'],
-    ['camera', 'Camera chính'],
-    ['phone', 'Camera phụ (điện thoại)'],
-  ] as const)
-    .map(([k, label]) => {
-      const rec = items.find((r) => r.id === (evidenceSet?.[k] ?? null) && r.url);
-      if (rec) return { k, label, rec };
-      const inlineDataUrl = snapshots?.[k];
-      if (inlineDataUrl && typeof inlineDataUrl === 'string') {
-        return { k, label, rec: { id: `snap-${k}`, kind: 'evidence', status: 'ready', duration_ms: 0, created_at: 0, url: inlineDataUrl } as RecordingInfo };
-      }
-      return { k, label, rec: undefined };
-    })
-    .filter((x) => x.rec);
-
-  const clipList = ([
-    ['camera', 'Camera chính'],
-    ['screen', 'Màn hình'],
-    ['phone', 'Camera phụ'],
-  ] as const).flatMap(([k, label]) => {
-    const rec = items.find((r) => r.id === (clips?.[k] ?? null) && r.url);
-    return rec ? [{ key: k as string, label: label as string, rec }] : [];
-  });
-
-  const single = shots.length === 0 ? items.find((r) => r.id === evidenceId && r.url) : undefined;
-
-  // Detect whether evidence/clips or recordings are still rendering / uploading asynchronously
-  const hasPendingUploadItem = useMemo(() => {
-    if (expectedEvidenceIds.some((id) => {
-      const found = items.find((r) => r.id === id);
-      return !found || !found.url || found.status === 'pending_upload' || found.status === 'recording';
-    })) {
-      return true;
-    }
-    // Or if the violation just occurred within the last 45 seconds and its 10s clip hasn't arrived yet
-    if (atMs !== null && Date.now() - atMs < 45_000 && clipList.length === 0 && shots.length === 0 && !single) {
-      return true;
-    }
-    return items.some((r) => r.status === 'pending_upload' || (r.status === 'recording' && !r.url));
-  }, [expectedEvidenceIds, items, atMs, clipList.length, shots.length, single]);
-
-  // Auto-poll every 3.5s while any evidence snapshot or violation video clip is still rendering/uploading
+  const pendingUpload = items.some((r) => r.status === 'pending_upload' || (r.status === 'recording' && !r.url));
   useEffect(() => {
-    if (!hasPendingUploadItem || state === 'disabled') return;
-    const timer = setInterval(() => {
-      reload();
-    }, 3500);
+    if (!pendingUpload || state === 'disabled') return;
+    const timer = setInterval(reload, 5000);
     return () => clearInterval(timer);
-  }, [hasPendingUploadItem, state, reload]);
-
-  // Synchronize 10s violation clips when user plays/seeks one of them
-  const syncViolationClips = (sourceKey: string, currentTime: number, playing: boolean) => {
-    Object.entries(clipVideoRefs.current).forEach(([k, el]) => {
-      if (!el || k === sourceKey) return;
-      if (Math.abs(el.currentTime - currentTime) > 0.35) {
-        try {
-          el.currentTime = currentTime;
-        } catch {
-          // ignore
-        }
-      }
-      if (playing && el.paused) void el.play().catch(() => undefined);
-      if (!playing && !el.paused) el.pause();
-    });
-  };
+  }, [pendingUpload, state, reload]);
 
   const activePrimary = shown.some((s) => s.key === primaryKey) ? primaryKey : (shown[0]?.key ?? 'camera');
+  const isLive = sourceMode === 'live' && running && !publicEndpoint;
+
+  const player = (t: (typeof shown)[number], size: Size, extra: { inModal?: boolean; onSelectPrimary?: () => void } = {}) => (
+    <Player
+      key={t.key}
+      rec={t.rec}
+      clock={clock}
+      lead={t.key === leadKey && (expanded === null || !!extra.inModal)}
+      scrubbing={scrubbing}
+      onTick={(v) => setClock((c) => (c.playing ? { ...c, t: v } : c))}
+      label={t.label}
+      icon={t.icon}
+      size={size}
+      audio={t.key === soundKey && (expanded === null || !!extra.inModal) ? audio : null}
+      onSelectPrimary={extra.onSelectPrimary}
+      onExpand={extra.inModal ? undefined : () => setExpanded(t.key)}
+      onClip={t.rec?.url ? () => void download(t.rec!) : undefined}
+    />
+  );
+
+  const position = clock.t ?? from;
+  const pct = to > from ? ((position - from) / (to - from)) * 100 : 0;
+  const VolumeIcon = audio.muted || audio.volume === 0 ? VolumeX : audio.volume < 0.5 ? Volume1 : Volume2;
+
+  const transport =
+    spans.length > 0 ? (
+      <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
+        <Hint text="Lùi 10 giây">
+          <button type="button" aria-label="Lùi 10 giây" className="rounded p-1 hover:bg-muted" onClick={() => move(-10_000)}>
+            <Rewind className="size-4" />
+          </button>
+        </Hint>
+        <button
+          type="button"
+          aria-label={clock.playing ? 'Tạm dừng' : 'Phát'}
+          className="rounded bg-primary p-1.5 text-primary-foreground"
+          onClick={() => setClock((c) => ({ ...c, t: c.t ?? from, playing: !c.playing }))}
+        >
+          {clock.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+        </button>
+        <Hint text="Tiến 10 giây">
+          <button type="button" aria-label="Tiến 10 giây" className="rounded p-1 hover:bg-muted" onClick={() => move(10_000)}>
+            <FastForward className="size-4" />
+          </button>
+        </Hint>
+        <div className="relative min-w-[160px] flex-1">
+          {onFlag && !clock.playing && clock.t !== null && (
+            <span className="absolute bottom-full mb-1.5 -translate-x-1/2" style={{ left: `clamp(70px, ${pct}%, calc(100% - 70px))` }}>
+              <button
+                type="button"
+                onClick={() => onFlag(position)}
+                className="flex items-center gap-1 whitespace-nowrap rounded-full border border-danger/40 bg-card px-2.5 py-1 text-[11px] font-medium text-danger-fg shadow-sm hover:bg-danger/10"
+              >
+                <Flag className="size-3" /> Tạo vi phạm tại {mmss(position - from)}?
+              </button>
+            </span>
+          )}
+          <input
+            type="range"
+            aria-label="Vị trí phát"
+            min={from}
+            max={to}
+            step={250}
+            value={position}
+            onPointerDown={() => setScrubbing(true)}
+            onPointerUp={() => setScrubbing(false)}
+            onChange={(e) => setClock((c) => ({ ...c, t: Number(e.target.value) }))}
+            className="w-full accent-primary"
+          />
+        </div>
+        <span className="font-mono text-xs text-muted-foreground">
+          {mmss(position - from)} / {mmss(to - from)}
+        </span>
+        <span className="flex items-center gap-1">
+          <Hint text={audio.muted ? 'Bật tiếng (âm thanh từ camera chính)' : 'Tắt tiếng'}>
+            <button type="button" aria-label={audio.muted ? 'Bật tiếng' : 'Tắt tiếng'} className="rounded p-1 hover:bg-muted" onClick={() => setAudio((a) => ({ ...a, muted: !a.muted }))}>
+              <VolumeIcon className="size-4" />
+            </button>
+          </Hint>
+          <input
+            type="range"
+            aria-label="Âm lượng"
+            min={0}
+            max={1}
+            step={0.05}
+            value={audio.muted ? 0 : audio.volume}
+            onChange={(e) => setAudio({ volume: Number(e.target.value), muted: Number(e.target.value) === 0 })}
+            className="w-16 accent-primary"
+          />
+        </span>
+        <select
+          aria-label="Tốc độ phát"
+          value={clock.rate}
+          onChange={(e) => setClock((c) => ({ ...c, rate: Number(e.target.value) }))}
+          className="h-7 rounded border border-border bg-card px-1 text-xs"
+        >
+          {RATES.map((r) => (
+            <option key={r} value={r}>
+              {r}x
+            </option>
+          ))}
+        </select>
+        {onFlag && (
+          <Hint text={`Tạo vi phạm tại thời điểm ${mmss(position - from)}?`}>
+            <button
+              type="button"
+              onClick={() => onFlag(position)}
+              className="flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium hover:bg-muted"
+            >
+              <Flag className="size-3.5 text-danger-fg" /> Ghi vi phạm
+            </button>
+          </Hint>
+        )}
+      </div>
+    ) : null;
+
+  const expandedTile = expanded ? tiles.find((t) => t.key === expanded) : undefined;
+  const expandedShown = expanded ? shown.find((t) => t.key === expanded) : undefined;
 
   return (
-    <div ref={containerRef} className={cn('flex flex-col gap-3', isFullscreen && 'bg-background p-4 overflow-y-auto')}>
-      {/* Top Control Header: Switch between Realtime Live vs Recorded Playback + Layout Mode (Grid vs PiP) */}
+    <div ref={containerRef} className={cn('flex flex-col gap-3', isFullscreen && 'overflow-y-auto bg-background p-4')}>
       {(running || tiles.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
           <div className="flex items-center gap-1.5">
-            {running && !publicEndpoint && (
+            {running && !publicEndpoint ? (
               <div className="flex items-center rounded-lg border border-border bg-card p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setSourceMode('live')}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition',
-                    sourceMode === 'live' ? 'bg-danger text-white shadow-2xs' : 'text-muted-foreground hover:text-foreground',
-                  )}
+                  className={cn('flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition', sourceMode === 'live' ? 'bg-danger text-white' : 'text-muted-foreground hover:text-foreground')}
                 >
                   <Radio className={cn('size-3.5', sourceMode === 'live' && 'animate-pulse')} />
-                  Trực tiếp (Realtime)
+                  Trực tiếp
                 </button>
                 <button
                   type="button"
                   onClick={() => setSourceMode('playback')}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition',
-                    sourceMode === 'playback' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground',
-                  )}
+                  className={cn('flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition', sourceMode === 'playback' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
                 >
                   <Play className="size-3.5" />
-                  Xem lại &amp; Minh chứng
+                  Xem lại
                 </button>
               </div>
-            )}
-            {(!running || publicEndpoint) && (
+            ) : (
               <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                 <Video className="size-3.5 text-primary" />
-                Đồng bộ đa luồng Video (Cam chính · Màn hình · Cam phụ)
+                Video ghi hình phiên thi
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-1.5">
-            {hasPendingUploadItem && (
-              <span className="flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+            {pendingUpload && (
+              <span className="flex items-center gap-1.5 rounded-full bg-warning/15 px-2.5 py-1 text-[11px] font-medium text-warning-fg">
                 <Loader2 className="size-3 animate-spin" />
-                Đang chờ render ảnh/video minh chứng…
+                Đang tải video lên
               </span>
             )}
-            <button
-              type="button"
-              onClick={reload}
-              title="Làm mới danh sách video & minh chứng"
-              className="flex items-center gap-1 rounded border border-border bg-card px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <RefreshCw className="size-3" />
-              Làm mới
-            </button>
+            <Hint text="Tải lại danh sách video">
+              <button type="button" aria-label="Tải lại" onClick={reload} className="rounded border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <RefreshCw className="size-3.5" />
+              </button>
+            </Hint>
             <div className="flex items-center rounded border border-border bg-card p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setLayoutMode('grid')}
-                title="Chế độ Lưới 3 góc nhìn song song"
-                className={cn('flex items-center gap-1 rounded px-2 py-0.5 font-medium', layoutMode === 'grid' ? 'bg-muted text-foreground' : 'text-muted-foreground')}
-              >
-                <LayoutGrid className="size-3.5" />
-                Lưới
-              </button>
-              <button
-                type="button"
-                onClick={() => setLayoutMode('pip')}
-                title="Chế độ Hình-trong-Hình (PiP — nháy đúp vào video phụ để đổi góc nhìn chính)"
-                className={cn('flex items-center gap-1 rounded px-2 py-0.5 font-medium', layoutMode === 'pip' ? 'bg-muted text-foreground' : 'text-muted-foreground')}
-              >
-                <PictureInPicture2 className="size-3.5" />
-                PiP
-              </button>
+              <Hint text="Các góc quay cạnh nhau">
+                <button
+                  type="button"
+                  aria-label="Dạng lưới"
+                  onClick={() => setLayoutMode('grid')}
+                  className={cn('rounded px-2 py-0.5', layoutMode === 'grid' ? 'bg-muted text-foreground' : 'text-muted-foreground')}
+                >
+                  <LayoutGrid className="size-3.5" />
+                </button>
+              </Hint>
+              <Hint text="Một góc lớn, các góc còn lại nhỏ bên cạnh (nháy đúp để đổi)">
+                <button
+                  type="button"
+                  aria-label="Một góc chính"
+                  onClick={() => setLayoutMode('pip')}
+                  className={cn('rounded px-2 py-0.5', layoutMode === 'pip' ? 'bg-muted text-foreground' : 'text-muted-foreground')}
+                >
+                  <PictureInPicture2 className="size-3.5" />
+                </button>
+              </Hint>
             </div>
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
-              className="rounded border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-            </button>
+            <Hint text={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn bộ khu vực video lên toàn màn hình'}>
+              <button type="button" aria-label="Toàn màn hình" onClick={toggleFullscreen} className="rounded border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+              </button>
+            </Hint>
           </div>
         </div>
       )}
 
-      {/* MODE 1: REALTIME LIVE STREAM (Camera + Screen + Mobile Phone Camera) */}
-      {sourceMode === 'live' && running && !publicEndpoint ? (
+      {isLive ? (
         layoutMode === 'pip' ? (
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
             <div className="lg:col-span-9">
               {(() => {
                 const mainTile = tiles.find((t) => t.key === activePrimary) ?? tiles[0];
-                return mainTile ? <LiveStreamTile track={live.tracks[mainTile.key]} label={mainTile.label} icon={mainTile.icon} isPrimary /> : null;
+                return mainTile ? <LiveStreamTile track={live.tracks[mainTile.key]} label={mainTile.label} icon={mainTile.icon} size="primary" onExpand={() => setExpanded(mainTile.key)} /> : null;
               })()}
             </div>
             <div className="flex flex-col gap-3 lg:col-span-3">
               {tiles
                 .filter((t) => t.key !== activePrimary)
                 .map((t) => (
-                  <LiveStreamTile
-                    key={t.key}
-                    track={live.tracks[t.key]}
-                    label={t.label}
-                    icon={t.icon}
-                    onSelectPrimary={() => setPrimaryKey(t.key)}
-                  />
+                  <LiveStreamTile key={t.key} track={live.tracks[t.key]} label={t.label} icon={t.icon} onSelectPrimary={() => setPrimaryKey(t.key)} onExpand={() => setExpanded(t.key)} />
                 ))}
             </div>
           </div>
@@ -545,213 +637,76 @@ export function SessionMedia({
               <LiveStreamTile
                 key={t.key}
                 track={live.tracks[t.key]}
-                label={t.key === 'screen' ? 'Màn hình bài làm' : t.label}
+                label={t.label}
                 icon={t.icon}
-                onSelectPrimary={() => { setPrimaryKey(t.key); setLayoutMode('pip'); }}
+                onSelectPrimary={() => {
+                  setPrimaryKey(t.key);
+                  setLayoutMode('pip');
+                }}
+                onExpand={() => setExpanded(t.key)}
               />
             ))}
           </div>
         )
       ) : (
-        /* MODE 2: SYNCHRONIZED MULTI-VIDEO PLAYBACK */
         <>
-          {tiles.length > 0 && (
-            layoutMode === 'pip' && shown.length > 1 ? (
+          {tiles.length > 0 &&
+            (layoutMode === 'pip' && shown.length > 1 ? (
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-                <div className="lg:col-span-9">
-                  {shown
-                    .filter((t) => t.key === activePrimary)
-                    .map((t) => (
-                      <Player
-                        key={t.key}
-                        rec={t.rec}
-                        clock={clock}
-                        lead={t.key === leadKey}
-                        scrubbing={scrubbing}
-                        onTick={(v) => setClock((c) => (c.playing ? { ...c, t: v } : c))}
-                        label={t.label}
-                        icon={t.icon}
-                        isPrimary
-                        onClip={t.rec?.url ? () => void download(t.rec!) : undefined}
-                      />
-                    ))}
-                </div>
-                <div className="flex flex-col gap-3 lg:col-span-3">
-                  {shown
-                    .filter((t) => t.key !== activePrimary)
-                    .map((t) => (
-                      <Player
-                        key={t.key}
-                        rec={t.rec}
-                        clock={clock}
-                        lead={t.key === leadKey}
-                        scrubbing={scrubbing}
-                        onTick={(v) => setClock((c) => (c.playing ? { ...c, t: v } : c))}
-                        label={t.label}
-                        icon={t.icon}
-                        onSelectPrimary={() => setPrimaryKey(t.key)}
-                        onClip={t.rec?.url ? () => void download(t.rec!) : undefined}
-                      />
-                    ))}
-                </div>
+                <div className="lg:col-span-9">{shown.filter((t) => t.key === activePrimary).map((t) => player(t, 'primary'))}</div>
+                <div className="flex flex-col gap-3 lg:col-span-3">{shown.filter((t) => t.key !== activePrimary).map((t) => player(t, 'grid', { onSelectPrimary: () => setPrimaryKey(t.key) }))}</div>
               </div>
             ) : (
               <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))' }}>
-                {shown.map((t) => (
-                  <Player
-                    key={t.key}
-                    rec={t.rec}
-                    clock={clock}
-                    lead={t.key === leadKey}
-                    scrubbing={scrubbing}
-                    onTick={(v) => setClock((c) => (c.playing ? { ...c, t: v } : c))}
-                    label={t.label}
-                    icon={t.icon}
-                    onSelectPrimary={() => {
+                {shown.map((t) =>
+                  player(t, 'grid', {
+                    onSelectPrimary: () => {
                       setPrimaryKey(t.key);
                       setLayoutMode('pip');
-                    }}
-                    onClip={t.rec?.url ? () => void download(t.rec!) : undefined}
-                  />
-                ))}
+                    },
+                  }),
+                )}
               </div>
-            )
-          )}
-
-          {spans.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
-              <button type="button" className="rounded p-1 hover:bg-muted" onClick={() => move(-10_000)} title="Lùi 10 giây">
-                <Rewind className="size-4" />
-              </button>
-              <button
-                type="button"
-                className="rounded bg-primary p-1.5 text-primary-foreground"
-                onClick={() => setClock((c) => ({ ...c, t: c.t ?? from, playing: !c.playing }))}
-                title={clock.playing ? 'Tạm dừng đồng bộ' : 'Phát đồng bộ tất cả luồng'}
-              >
-                {clock.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
-              </button>
-              <button type="button" className="rounded p-1 hover:bg-muted" onClick={() => move(10_000)} title="Tiến 10 giây">
-                <FastForward className="size-4" />
-              </button>
-              <input
-                type="range"
-                min={from}
-                max={to}
-                step={250}
-                value={clock.t ?? from}
-                onPointerDown={() => setScrubbing(true)}
-                onPointerUp={() => setScrubbing(false)}
-                onChange={(e) => setClock((c) => ({ ...c, t: Number(e.target.value) }))}
-                className="min-w-[160px] flex-1 accent-primary"
-              />
-              <span className="font-mono text-xs text-muted-foreground">
-                {mmss((clock.t ?? from) - from)} / {mmss(to - from)}
-              </span>
-              <select
-                value={clock.rate}
-                onChange={(e) => setClock((c) => ({ ...c, rate: Number(e.target.value) }))}
-                className="h-7 rounded border border-border bg-card px-1 text-xs"
-              >
-                {RATES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}x
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+            ))}
+          {transport}
         </>
       )}
 
       {clipError && <div className="text-xs text-danger-fg">{clipError}</div>}
       {state === 'disabled' && <div className="text-xs text-muted-foreground">Hệ thống ghi hình chưa được bật.</div>}
-      {state === 'error' && <div className="text-xs text-danger-fg">Không tải được bản ghi của phiên này.</div>}
+      {state === 'error' && <div className="text-xs text-danger-fg">Không tải được video của phiên thi này.</div>}
 
-      {/* Realtime Async Rendering Banner when a violation is selected but its snapshots/clips are still rendering */}
-      {atMs !== null && hasPendingUploadItem && shots.length === 0 && clipList.length === 0 && !single && (
-        <div className="flex items-center gap-3 rounded-[10px] border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
-          <Loader2 className="size-4 shrink-0 animate-spin text-amber-600" />
-          <div className="flex-1">
-            <div className="font-semibold">Đang xử lý &amp; render ảnh/video minh chứng cho thời điểm vi phạm này…</div>
-            <div className="mt-0.5 text-[11px] opacity-85">
-              Vi phạm được báo cáo tức thời (realtime); ảnh chụp 3 góc và đoạn video clip 10 giây quanh thời điểm vi phạm đang được máy thí sinh / dịch vụ ghi hình tải lên và sẽ tự động hiển thị ngay khi hoàn tất.
-            </div>
-          </div>
-        </div>
+      {!hideEvidence && atMs !== null && (
+        <section className="flex flex-col gap-2 rounded-[10px] border border-border p-3">
+          <h3 className="text-sm font-semibold">Minh chứng tại thời điểm vi phạm</h3>
+          <ViolationEvidence
+            examId={examId}
+            attemptId={attemptId}
+            studentId={studentId}
+            hasFacePhoto={hasFacePhoto}
+            at={at}
+            evidenceId={evidenceId}
+            evidence={evidenceSet}
+            snapshots={snapshots}
+            clips={clips}
+            clipRange={clipRange}
+            refreshKey={refreshKey}
+            publicEndpoint={publicEndpoint}
+          />
+        </section>
       )}
 
-      {/* Evidence Snapshots + Synchronized 10s Violation Clips */}
-      {(shots.length > 0 || single || clipList.length > 0 || (studentId && hasFacePhoto)) && (
-        <div className="overflow-hidden rounded-[10px] border border-border">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5 text-xs text-muted-foreground">
-            <ImageIcon className="size-3.5" />
-            <span>Đối chiếu khuôn mặt sinh trắc &amp; Minh chứng lúc vi phạm (Ảnh 3 góc + Clip 10 giây đồng bộ)</span>
-            {hasPendingUploadItem && (
-              <span className="flex items-center gap-1 text-[11px] text-amber-600">
-                <Loader2 className="size-3 animate-spin" /> Đang đồng bộ thêm minh chứng…
-              </span>
+      <Modal open={expandedTile !== undefined} onClose={() => setExpanded(null)} width={1280} title={expandedTile?.label ?? ''}>
+        {expandedTile && (
+          <div className="flex flex-col gap-3">
+            {isLive ? (
+              <LiveStreamTile track={live.tracks[expandedTile.key]} label={expandedTile.label} icon={expandedTile.icon} size="full" />
+            ) : (
+              expandedShown && player(expandedShown, 'full', { inModal: true })
             )}
-            <span className="ml-auto">Bấm ảnh để phóng to</span>
+            {!isLive && transport}
           </div>
-          <div className="flex flex-wrap gap-3 p-3">
-            {studentId && hasFacePhoto && (
-              <button
-                type="button"
-                onClick={() => setZoom({ url: `/admin/users/${studentId}/face-photo`, label: 'Khuôn mặt mẫu đã đăng ký sinh trắc' })}
-                className="group relative h-24 w-28 overflow-hidden rounded-lg border-2 border-primary/50 bg-black"
-                title="Ảnh khuôn mặt gốc đã đăng ký để đối chiếu"
-              >
-                <img src={`/admin/users/${studentId}/face-photo`} alt="Khuôn mặt mẫu" className="size-full object-cover" />
-                <span className="absolute left-1 top-1 rounded bg-primary/85 px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
-                  Mẫu đăng ký
-                </span>
-                <Maximize2 className="absolute bottom-1 right-1 size-3.5 text-white opacity-0 group-hover:opacity-100" />
-              </button>
-            )}
-            {(shots.length > 0 ? shots.map((x) => ({ key: x.k, label: x.label, rec: x.rec! })) : single ? [{ key: 'one', label: 'Minh chứng', rec: single }] : []).map((x) => (
-              <button
-                key={x.key}
-                type="button"
-                onClick={() => setZoom({ url: x.rec.url!, label: x.label })}
-                className="group relative h-24 w-40 overflow-hidden rounded-lg border border-border bg-black"
-              >
-                <img src={x.rec.url} alt={x.label} className="size-full object-cover" />
-                <span className="absolute left-1 top-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white">{x.label}</span>
-                <Maximize2 className="absolute bottom-1 right-1 size-3.5 text-white opacity-0 group-hover:opacity-100" />
-              </button>
-            ))}
-            {clipList.map((c) => (
-              <div key={c.key} className="w-60">
-                <video
-                  ref={(el) => {
-                    clipVideoRefs.current[c.key] = el;
-                  }}
-                  src={c.rec.url}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className="aspect-video w-full rounded-lg bg-black object-contain"
-                  onPlay={(e) => syncViolationClips(c.key, e.currentTarget.currentTime, true)}
-                  onPause={(e) => syncViolationClips(c.key, e.currentTarget.currentTime, false)}
-                  onSeeked={(e) => syncViolationClips(c.key, e.currentTarget.currentTime, !e.currentTarget.paused)}
-                  onLoadedMetadata={(e) => {
-                    if (clipRange && atMs !== null && Number.isFinite(e.currentTarget.duration)) {
-                      e.currentTarget.currentTime = Math.max(0, (atMs - clipRange.from_ms) / 1000 - 2);
-                    }
-                  }}
-                />
-                <div className="mt-0.5 flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>Clip {c.label} (5s trước &amp; sau)</span>
-                  {clipList.length > 1 && <span className="text-[10px] font-semibold text-primary">Đồng bộ đa góc</span>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      <Modal open={zoom !== null} onClose={() => setZoom(null)} width={1100} title={zoom?.label ?? ''}>
-        {zoom && <img src={zoom.url} alt={zoom.label} className="max-h-[75vh] w-full rounded-lg bg-black object-contain" />}
+        )}
       </Modal>
     </div>
   );

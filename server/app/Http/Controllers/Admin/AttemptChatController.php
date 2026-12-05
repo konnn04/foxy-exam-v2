@@ -68,6 +68,7 @@ class AttemptChatController extends Controller
         $data = $request->validate([
             'severity' => ['required', 'in:LOW,MEDIUM,HIGH,CRITICAL'],
             'message' => ['required', 'string', 'max:500'],
+            'at' => ['nullable', 'date'],
             'snapshots' => ['nullable', 'array'],
             'snapshots.camera' => ['nullable', 'string', 'max:500000'],
             'snapshots.screen' => ['nullable', 'string', 'max:500000'],
@@ -84,13 +85,22 @@ class AttemptChatController extends Controller
             $details['snapshots'] = array_filter($data['snapshots'], fn ($v) => is_string($v) && str_starts_with($v, 'data:image/'));
         }
 
+        // a moment picked on the recordings, kept inside the attempt (a seek can land a little before the start)
+        $at = now();
+        if (!empty($data['at'])) {
+            $at = \Illuminate\Support\Carbon::parse($data['at']);
+            $from = $attempt->started_at ?? $at;
+            $to = $attempt->submitted_at ?? now();
+            $at = $at->lt($from) ? $from->copy() : ($at->gt($to) ? $to->copy() : $at);
+        }
+
         Violation::create([
             'exam_attempt_id' => $attempt->id,
             'violation_type' => 'MANUAL',
             'severity' => $data['severity'],
             'details' => $details,
             'is_reviewed' => true,
-            'timestamp' => now(),
+            'timestamp' => $at,
         ]);
         Risk::apply($attempt, Risk::weight($data['severity']));
 

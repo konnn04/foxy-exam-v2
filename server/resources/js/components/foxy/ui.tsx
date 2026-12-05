@@ -715,3 +715,19 @@ export function Tip({ children, label = 'Giải thích' }: { children: React.Rea
     </TooltipProvider>
   );
 }
+
+
+/** A short explanation on hover / keyboard focus for an icon or a terse control. Without text the child is shown as is. */
+export function Hint({ text, children, side = 'top' }: { text: React.ReactNode; children: React.ReactElement; side?: 'top' | 'bottom' | 'left' | 'right' }) {
+  if (!text) return children;
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side={side} className="max-w-xs text-xs leading-relaxed">
+          {text}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
