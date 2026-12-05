@@ -33,14 +33,31 @@ interface AiResult {
 }
 
 /**
- * The guides are drawn in the coordinates of the picture that is sent (upright), then turned back onto the raw
- * preview, so they stay where the room is whichever way the phone stands.
+ * The preview shows the picture that is sent (the upright copy) with the guides drawn on it, in ONE box: picture and
+ * guides can never disagree. When the screen is locked in portrait and the phone lies sideways, the whole box turns
+ * back by the same angle the frames were turned, so it looks like the room to the person holding the phone.
  */
-function World({ turn, size, children }: { turn: Turn; size: { w: number; h: number }; children: ReactNode }) {
-  if (turn === 0 || size.w === 0) return <div className="absolute inset-0">{children}</div>;
+function Viewfinder({ view, aspect, children }: { view: number; aspect: number; children: ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = outer.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const sideways = view % 180 !== 0;
+  // the box's own size: its width runs along the screen's height when it is turned
+  const maxW = sideways ? room.h : room.w;
+  const maxH = sideways ? room.w : room.h;
+  const w = Math.max(0, Math.min(maxW, maxH * aspect));
+  const h = aspect > 0 ? w / aspect : 0;
   return (
-    <div className="absolute left-1/2 top-1/2" style={{ width: size.h, height: size.w, transform: `translate(-50%, -50%) rotate(${-turn}deg)` }}>
-      {children}
+    <div ref={outer} className="relative h-[calc(100vh-220px)] w-full overflow-hidden">
+      <div className="absolute left-1/2 top-1/2" style={{ width: w, height: h, transform: `translate(-50%, -50%) rotate(${view}deg)` }}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -99,7 +116,8 @@ export default function MobileCamera({ token }: { token: string }) {
   const [dark, setDark] = useState(false);
   const [backgrounded, setBackgrounded] = useState(false);
   const [turn, setTurn] = useState<Turn>(0);
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [view, setView] = useState(0);
+  const [aspect, setAspect] = useState(16 / 9);
   const [ai, setAi] = useState<AiResult | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
@@ -160,7 +178,11 @@ export default function MobileCamera({ token }: { token: string }) {
       const v = video.current;
       const next = u ? u.portrait() : Boolean(v && v.videoWidth > 0 && v.videoHeight > v.videoWidth);
       setPortrait(next);
-      setTurn(u ? u.turn() : 0);
+      const t = u ? u.turn() : 0;
+      setTurn(t);
+      // a page that turned with the phone shows the upright picture as it is; a page locked in portrait turns it back
+      setView(t !== 0 && window.innerWidth <= window.innerHeight ? -t : 0);
+      if (v && v.videoWidth > 0 && v.videoHeight > 0) setAspect(v.videoWidth / v.videoHeight);
     };
     checkOrientation();
     const orientTimer = window.setInterval(checkOrientation, 700);
@@ -349,8 +371,9 @@ export default function MobileCamera({ token }: { token: string }) {
         upright.current ??= createUpright(() => stance.current);
         upright.current?.setSource(cam, side === 'user');
         if (video.current) {
-          // the preview is the camera itself: it always looks right on the phone's screen. The upright copy is what is sent
-          video.current.srcObject = cam;
+          // the preview is the picture that is sent (the upright copy); the raw camera only when a canvas cannot be captured
+          const shown = upright.current?.stream ?? cam;
+          if (video.current.srcObject !== shown) video.current.srcObject = shown;
           await video.current.play().catch(() => {});
         }
         cam.getVideoTracks()[0]?.addEventListener('ended', () => {
@@ -363,7 +386,7 @@ export default function MobileCamera({ token }: { token: string }) {
               .then((again) => {
                 stream.current = again;
                 upright.current?.setSource(again, side === 'user');
-                if (video.current) video.current.srcObject = again;
+                if (video.current && !upright.current) video.current.srcObject = again;
                 sendPhoneSignal('CAMERA_RESTORED');
               })
               .catch(() => {
@@ -417,14 +440,6 @@ export default function MobileCamera({ token }: { token: string }) {
   }, [phase, requestWakeLock, sendPhoneSignal, start]);
 
   useEffect(() => () => stopAll(), [stopAll]);
-
-  useEffect(() => {
-    const v = video.current;
-    if (!v || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setSize({ w: v.clientWidth, h: v.clientHeight }));
-    ro.observe(v);
-    return () => ro.disconnect();
-  }, []);
 
   // in the lobby the phone checks its own picture with the server's AI: the result shows here and on the computer
   useEffect(() => {
@@ -487,11 +502,11 @@ export default function MobileCamera({ token }: { token: string }) {
     <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
       <Head title="Camera mở rộng" />
       <div className="relative flex-1 bg-black">
-        <div className="relative mx-auto w-fit">
-          <video ref={video} playsInline muted className="block max-h-[calc(100vh-220px)] max-w-full" />
+        <div className="relative">
+          <Viewfinder view={view} aspect={aspect}>
+          <video ref={video} playsInline muted className="absolute inset-0 size-full bg-black object-contain" />
           {grid && phase === 'live' && (
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
-              <World turn={turn} size={size}>
               {/* thirds */}
               <div className="absolute inset-y-0 left-1/3 border-l border-white/25" />
               <div className="absolute inset-y-0 left-2/3 border-l border-white/25" />
@@ -525,9 +540,9 @@ export default function MobileCamera({ token }: { token: string }) {
                   ))}
                 </>
               )}
-              </World>
             </div>
           )}
+          </Viewfinder>
           {phase === 'live' && turn !== 0 && (
             <button
               type="button"

@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class UserNotification extends Model
 {
@@ -12,6 +14,11 @@ class UserNotification extends Model
     protected $fillable = ['user_id', 'type', 'key', 'title', 'body', 'params', 'url', 'read_at'];
 
     protected $casts = ['read_at' => 'datetime', 'created_at' => 'datetime', 'params' => 'array'];
+
+    protected function title(): Attribute
+    {
+        return Attribute::set(fn ($v) => Str::limit((string) $v, 250));
+    }
 
     public function user(): BelongsTo
     {

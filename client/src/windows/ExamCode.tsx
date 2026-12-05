@@ -122,6 +122,19 @@ export default function ExamCode() {
 
   useEffect(() => runtime.setQuestion(problems?.[activeIdx]?.id ?? 0), [activeIdx, problems, runtime]);
 
+  const draftKey = session ? `foxy:code-draft:${session.attemptId}` : null;
+  useEffect(() => {
+    if (!draftKey || !problems) return;
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ code: codeByKey, lang: languageByProblem }));
+      } catch {
+        /* storage full: the paper still lives in memory */
+      }
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [draftKey, problems, codeByKey, languageByProblem]);
+
   const loadedAttemptRef = useRef<number | null>(null);
   const rtStatus = useRef(runtime.status);
   rtStatus.current = runtime.status;
@@ -148,6 +161,13 @@ export default function ExamCode() {
           const lang = p.allowed_languages[0] ?? "cpp";
           langInit[p.id] = lang;
           codeInit[`${p.id}:${lang}`] = starterCode(p, lang);
+        }
+        try {
+          const saved = JSON.parse(localStorage.getItem(`foxy:code-draft:${current.attemptId}`) ?? "null");
+          if (saved?.code) Object.assign(codeInit, saved.code);
+          if (saved?.lang) Object.assign(langInit, saved.lang);
+        } catch {
+          /* a broken draft falls back to the starter code */
         }
         setLanguageByProblem(langInit);
         setCodeByKey(codeInit);
@@ -279,6 +299,7 @@ export default function ExamCode() {
     setFinishing(true);
     try {
       await finishExam();
+      if (draftKey) localStorage.removeItem(draftKey);
     } catch (err) {
       console.error("[exam-code] Kết thúc ca thi lỗi:", err);
     }

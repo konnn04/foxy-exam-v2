@@ -27,6 +27,27 @@ final class IdentityCheck
         return trim((string) config('services.ai_face.url')) !== '';
     }
 
+    private static function lockKey(int $attemptId): string
+    {
+        return "identity-lock:{$attemptId}";
+    }
+
+    /** The agent saw another face: answers are refused (423) until the candidate's face matches again. */
+    public static function lock(\App\Models\ExamAttempt $attempt): void
+    {
+        Cache::put(self::lockKey($attempt->id), now()->toIso8601String(), now()->addHours(6));
+    }
+
+    public static function locked(\App\Models\ExamAttempt $attempt): bool
+    {
+        return Cache::has(self::lockKey($attempt->id));
+    }
+
+    public static function unlock(int $attemptId): void
+    {
+        Cache::forget(self::lockKey($attemptId));
+    }
+
     /** The agent saw another face during the exam: a re-entry must match again. */
     public static function forget(?Exam $exam, ?User $user): void
     {
@@ -75,7 +96,13 @@ final class IdentityCheck
             $best = (float) $v['similarity'];
         }
 
-        return self::result($exam, $user, $best >= $threshold, $best >= $threshold ? null : 'mismatch', round($best, 4), $threshold);
+        $match = $best >= $threshold;
+        if ($match) {
+            \App\Models\ExamAttempt::where('exam_id', $exam->id)->where('user_id', $user->id)->where('status', 'IN_PROGRESS')
+                ->pluck('id')->each(fn ($id) => self::unlock((int) $id));
+        }
+
+        return self::result($exam, $user, $match, $match ? null : 'mismatch', round($best, 4), $threshold);
     }
 
     private static function result(Exam $exam, User $user, bool $match, ?string $problem, ?float $similarity, float $threshold): array

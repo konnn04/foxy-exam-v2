@@ -59,8 +59,8 @@ export function flushAnswers(): Promise<boolean> {
         try {
           await saveQuestionAnswer(input);
         } catch (e) {
-          // 428: the session must pass the precheck again; the answer is kept and sent after that
-          if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 428 && e.status !== 429) {
+          // 428: the session must pass the precheck again; 423: the face must be verified again. The answer is kept
+          if (e instanceof ApiError && e.status >= 400 && e.status < 500 && ![408, 423, 428, 429].includes(e.status)) {
             const s = read();
             delete s[k];
             write(s);

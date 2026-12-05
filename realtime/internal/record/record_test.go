@@ -269,13 +269,17 @@ func TestWebhookStartsOneEgressPerKindAndOnlyForCandidates(t *testing.T) {
 	r.webhook(t, trackPublished("exam-2", "attempt-5", "CAMERA"), lkSecret) // reconnect republishes
 	r.webhook(t, trackPublished("exam-2", "attempt-5", "SCREEN_SHARE"), lkSecret)
 	r.webhook(t, trackPublished("exam-2", "attempt-5", "MICROPHONE"), lkSecret)
+	r.webhook(t, trackPublished("exam-2", "attempt-5", "SCREEN_SHARE_AUDIO"), lkSecret)
 	r.webhook(t, trackPublished("exam-2", "proctor-9", "CAMERA"), lkSecret) // a proctor / agent
 	r.webhook(t, trackPublished("lobby", "attempt-5", "CAMERA"), lkSecret)  // not an exam room
 
-	if len(r.eg.started) != 3 {
-		t.Fatalf("expected camera + screen + microphone, got %+v", r.eg.started)
+	if len(r.eg.started) != 4 {
+		t.Fatalf("expected camera + screen + microphone + system sound, got %+v", r.eg.started)
 	}
-	cam, scr, mic := r.eg.started[0], r.eg.started[1], r.eg.started[2]
+	cam, scr, mic, sys := r.eg.started[0], r.eg.started[1], r.eg.started[2], r.eg.started[3]
+	if !strings.HasSuffix(sys.path, ".ogg") || !strings.Contains(sys.path, "/sysaudio-") {
+		t.Fatalf("the computer's sound is recorded on its own: %+v", sys)
+	}
 	if cam.room != "exam-2" || cam.identity != "attempt-5" || cam.screen || scr.screen != true {
 		t.Fatalf("egress params wrong: %+v / %+v", cam, scr)
 	}
@@ -285,7 +289,7 @@ func TestWebhookStartsOneEgressPerKindAndOnlyForCandidates(t *testing.T) {
 
 	code, out := call(r.h, "GET", "/v1/exams/2/recordings", proctor(2), nil)
 	list := out["recordings"].([]any)
-	if code != 200 || len(list) != 3 {
+	if code != 200 || len(list) != 4 {
 		t.Fatalf("list: %d %v", code, out)
 	}
 	first := list[0].(map[string]any)

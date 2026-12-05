@@ -42,6 +42,8 @@ export class ApiError extends Error {
 
 /** Fired when the server answers 428 PRECHECK_REQUIRED on an exam request. */
 export const PRECHECK_EVENT = "foxy:precheck-required";
+/** Fired when the server refuses an answer because the AI saw another face (423 IDENTITY_LOCKED). */
+export const IDENTITY_LOCK_EVENT = "foxy:identity-locked";
 
 async function request<T>(
   path: string,
@@ -84,6 +86,7 @@ async function request<T>(
     const b = (body ?? {}) as { message?: string; errors?: Record<string, string[]>; error_code?: string };
     // the server rotated this attempt's session (restart, other window/machine): the exam window must re-run the precheck
     if (res.status === 428 && b.error_code === "PRECHECK_REQUIRED") window.dispatchEvent(new CustomEvent(PRECHECK_EVENT));
+    if (res.status === 423 && b.error_code === "IDENTITY_LOCKED") window.dispatchEvent(new CustomEvent(IDENTITY_LOCK_EVENT));
     if (res.status === 426 && b.error_code === "CLIENT_OUTDATED") void handleClientOutdated((body as { min_version?: string }).min_version);
     throw new ApiError(
       res.status,

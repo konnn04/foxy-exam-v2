@@ -40,10 +40,10 @@ type WebhookEvent struct {
 
 // EgressInfo mirrors livekit.EgressInfo in protojson form (int64 are strings).
 type EgressInfo struct {
-	EgressID    string `json:"egressId"`
-	RoomName    string `json:"roomName"`
-	Status      string `json:"status"` // EGRESS_STARTING | EGRESS_ACTIVE | EGRESS_ENDING | EGRESS_COMPLETE | EGRESS_FAILED | EGRESS_ABORTED | EGRESS_LIMIT_REACHED
-	Error       string `json:"error"`
+	EgressID    string       `json:"egressId"`
+	RoomName    string       `json:"roomName"`
+	Status      string       `json:"status"` // EGRESS_STARTING | EGRESS_ACTIVE | EGRESS_ENDING | EGRESS_COMPLETE | EGRESS_FAILED | EGRESS_ABORTED | EGRESS_LIMIT_REACHED
+	Error       string       `json:"error"`
 	FileResults []fileResult `json:"fileResults"`
 	// Track egress reports its single file here (older servers fill only this one).
 	File *struct {
@@ -247,9 +247,10 @@ func (e *HTTPEgress) twirp(ctx context.Context, service, method, room string, in
 
 // Track sources, as LiveKit names them.
 const (
-	SourceCamera     = "CAMERA"
-	SourceScreen     = "SCREEN_SHARE"
-	SourceMicrophone = "MICROPHONE"
+	SourceCamera      = "CAMERA"
+	SourceScreen      = "SCREEN_SHARE"
+	SourceMicrophone  = "MICROPHONE"
+	SourceScreenAudio = "SCREEN_SHARE_AUDIO"
 )
 
 // trackSID finds the published track of a participant: the camera or screen share video, or the microphone.
@@ -265,7 +266,7 @@ func (e *HTTPEgress) trackSID(ctx context.Context, room, identity, want string) 
 		return "", err
 	}
 	kind := "VIDEO"
-	if want == SourceMicrophone {
+	if want == SourceMicrophone || want == SourceScreenAudio {
 		kind = "AUDIO"
 	}
 	for _, t := range p.Tracks {

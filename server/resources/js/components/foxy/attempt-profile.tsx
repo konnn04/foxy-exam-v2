@@ -25,6 +25,8 @@ export interface ProfileUser {
   username: string;
   email?: string | null;
   has_face_photo?: boolean;
+  face_state?: 'enrolled' | 'missing_file' | 'none';
+  face_enrolled_at?: string | null;
   total_attempts?: number;
   total_violations?: number;
   enrolled_courses?: { id: number; code: string; name: string }[];
@@ -94,8 +96,12 @@ export function AttemptProfile({
             <Fact label="Tổng lượt thi" value={user.total_attempts ?? 1} />
             <Fact label="Vi phạm tích lũy" value={<span className={cn((user.total_violations ?? 0) > 0 && 'text-danger-fg')}>{user.total_violations ?? 0}</span>} />
           </dl>
-          <Pill tone={user.has_face_photo ? 'success' : 'warning'} size="sm" className="self-start">
-            {user.has_face_photo ? 'Đã đăng ký khuôn mặt' : 'Chưa đăng ký khuôn mặt'}
+          <Pill tone={user.has_face_photo ? 'success' : user.face_state === 'missing_file' ? 'danger' : 'warning'} size="sm" className="self-start">
+            {user.has_face_photo
+              ? `Đã đăng ký khuôn mặt${user.face_enrolled_at ? ` · ${formatDateTime(user.face_enrolled_at)}` : ''}`
+              : user.face_state === 'missing_file'
+                ? 'Đã đăng ký nhưng thiếu ảnh trên máy chủ'
+                : 'Chưa đăng ký khuôn mặt'}
           </Pill>
         </div>
 

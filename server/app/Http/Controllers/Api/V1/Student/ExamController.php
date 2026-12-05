@@ -61,7 +61,7 @@ class ExamController extends Controller
                 'start_time' => $exam->start_time?->toIso8601String(),
                 'end_time' => $exam->end_time?->toIso8601String(),
                 'description' => $exam->description,
-                'monitoring_config' => $exam->monitoring_config,
+                'monitoring_config' => \App\Support\MonitoringConfig::normalize($exam->monitoring_config ?? []),
                 'ai_service' => $aiCheck,
                 'can_start' => $aiCheck['available'],
                 'media' => \App\Support\AiTuning::clientMedia(),
@@ -184,7 +184,7 @@ class ExamController extends Controller
                         'title' => $exam->title,
                         'code' => $exam->code,
                         'type' => $exam->type,
-                        'monitoring_config' => $exam->monitoring_config,
+                        'monitoring_config' => \App\Support\MonitoringConfig::normalize($exam->monitoring_config ?? []),
                     ],
                 ],
             ]);
@@ -252,7 +252,7 @@ class ExamController extends Controller
                     'title' => $exam->title,
                     'code' => $exam->code,
                     'type' => $exam->type,
-                    'monitoring_config' => $exam->monitoring_config,
+                    'monitoring_config' => \App\Support\MonitoringConfig::normalize($exam->monitoring_config ?? []),
                 ],
             ],
         ]);
@@ -411,6 +411,10 @@ class ExamController extends Controller
         if ($stale = \App\Support\Precheck::guard($request, $attempt)) {
             return $stale;
         }
+        // the AI saw someone else's face: nothing is saved until the candidate's face matches again
+        if (\App\Support\IdentityCheck::locked($attempt)) {
+            return response()->json(['success' => false, 'error_code' => 'IDENTITY_LOCKED', 'message' => __('api.identity.locked')], 423);
+        }
 
         // the clock is the server's: an answer after the deadline (+1 minute for the network) is not taken
         $attempt->setRelation('exam', $exam);
@@ -441,6 +445,17 @@ class ExamController extends Controller
                     'answer_content' => $validated['answer_content'] ?? null,
                 ]
             );
+            \Illuminate\Support\Facades\DB::table('attempt_actions')->insert([
+                'exam_attempt_id' => $attempt->id,
+                'kind' => 'answer',
+                'classical_question_id' => $validated['question_id'],
+                'detail' => json_encode([
+                    'ids' => array_values(array_filter([$validated['answer_id'] ?? null, ...($validated['selected_answer_ids'] ?? [])])),
+                    'text' => isset($validated['answer_content']) ? mb_substr($validated['answer_content'], 0, 120) : null,
+                    'len' => isset($validated['answer_content']) ? mb_strlen($validated['answer_content']) : null,
+                ]),
+                'created_at' => now(),
+            ]);
 
             return response()->json([
                 'success' => true,
@@ -469,6 +484,13 @@ class ExamController extends Controller
                     'submitted_at' => now(),
                 ]
             );
+            \Illuminate\Support\Facades\DB::table('attempt_actions')->insert([
+                'exam_attempt_id' => $attempt->id,
+                'kind' => 'draft',
+                'programming_problem_id' => $validated['problem_id'],
+                'detail' => json_encode(['lang' => $validated['language'], 'len' => mb_strlen($validated['source_code'])]),
+                'created_at' => now(),
+            ]);
 
             return response()->json([
                 'success' => true,
