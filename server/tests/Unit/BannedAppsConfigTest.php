@@ -26,4 +26,11 @@ class BannedAppsConfigTest extends TestCase
         $this->assertFalse($c['allow_multi_monitor']);
         $this->assertFalse($c['always_on_top']);
     }
+
+    public function test_audio_is_recorded_only_with_the_microphone_and_can_be_turned_off(): void
+    {
+        $this->assertFalse(MonitoringConfig::normalize([])['record_audio']);
+        $this->assertTrue(MonitoringConfig::normalize(['require_mic' => true])['record_audio']);
+        $this->assertFalse(MonitoringConfig::fromRequest(['require_mic' => true], ['record_audio' => false])['record_audio']);
+    }
 }

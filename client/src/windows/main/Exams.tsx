@@ -32,7 +32,7 @@ const TAB_STATES: Record<Tab, ExamState[]> = {
 
 export default function Exams(props: PageProps) {
   const { data, device } = props;
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [tab, setTab] = useState<Tab>("upcoming");
 
   const count = (t: Tab) => data.exams.filter((e) => TAB_STATES[t].includes(examState(e))).length;
@@ -48,7 +48,7 @@ export default function Exams(props: PageProps) {
     .filter((e) => ["open", "upcoming"].includes(examState(e)))
     .sort((a, b) => (a.start_time ?? "").localeCompare(b.start_time ?? ""))[0];
 
-  const monitorFlags = getMonitorFlags(lang === "en");
+  const monitorFlags = getMonitorFlags();
 
   return (
     <div className="space-y-4 px-6 py-5">
@@ -114,7 +114,7 @@ export function ExamTable({
   loading,
   hideCourse,
 }: PageProps & { exams: ExamItem[]; hideCourse?: boolean }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   if (exams.length === 0) return <Empty text={loading ? t("main.exams.loading") : t("main.exams.empty")} />;
 
   return (
@@ -166,7 +166,7 @@ export function ExamTable({
                 {e.start_time && s !== "done" && <p className="text-[11px] text-accent-fg">{fromNow(e.start_time)}</p>}
               </td>
               <td className="px-2 font-mono text-fg">{e.duration_minutes}′</td>
-              <td className="px-2 text-fg">{getKindLabel(e.type, lang === "en")}</td>
+              <td className="px-2 text-fg">{getKindLabel(e.type)}</td>
               <td className="px-2">
                 <MonitorIcons config={e.monitoring_config} />
               </td>

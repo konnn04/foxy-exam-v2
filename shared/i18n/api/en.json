@@ -97,6 +97,7 @@
   "mobile.no_person_no_laptop": "Neither you nor the laptop is in the picture. Put the phone sideways at a corner of the desk, pointing at both (90°).",
   "mobile.no_person": "The laptop is visible but you are not clearly in the phone picture. Move the phone a little further away.",
   "mobile.no_laptop": "You are visible but the laptop screen is not. Turn the phone so it shows both hands and the laptop screen.",
+  "mobile.same_side": "You and the laptop overlap in the picture. Put the phone at a corner of the desk, pointing diagonally, so you are on one side and the laptop screen on the other.",
   "mobile.ok": "Phone placement is good: you and the laptop screen are clearly visible.",
   "realtime.disabled": "Realtime is not enabled on this server.",
   "clip.none": "No clip was sent.",

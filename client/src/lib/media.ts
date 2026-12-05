@@ -252,7 +252,17 @@ export class LiveKitPublisher {
     this.room = room;
   }
 
-  /** Publish a captured stream's video track; a new track of the same kind replaces the old one (camera plugged back in). */
+  /** The microphone, recorded by the record service next to the camera. */
+  async publishMic(stream: MediaStream): Promise<void> {
+    const track = stream.getAudioTracks()[0];
+    if (!this.room || !track || this.tracks.get("mic") === track) return;
+    const old = this.tracks.get("mic");
+    if (old) await this.room.localParticipant.unpublishTrack(old).catch(() => {});
+    await this.room.localParticipant.publishTrack(track, { source: Track.Source.Microphone, dtx: true, red: false }).catch(() => {});
+    this.tracks.set("mic", track);
+  }
+
+  /** The system sound of the shared screen. */
   async publishAudio(stream: MediaStream): Promise<void> {
     const track = stream.getAudioTracks()[0];
     if (!this.room || !track || this.tracks.get("screen-audio") === track) return;

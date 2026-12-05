@@ -132,7 +132,7 @@ final class Precheck
             'token_hash' => $token ? hash('sha256', $token) : null,
             'passed' => !$reasons,
             'reasons' => $reasons ?: null,
-            'checks' => array_intersect_key($checks, array_flip(['network', 'exam', 'display', 'apps', 'camera', 'face', 'liveness', 'enroll', 'phone', 'mic', 'screen'])),
+            'checks' => array_intersect_key($checks, array_flip(['network', 'exam', 'display', 'apps', 'camera', 'face', 'liveness', 'flash', 'enroll', 'phone', 'mic', 'screen'])),
             'env' => self::cleanEnv($env),
             'fingerprint' => isset($device['fingerprint']) ? Str::limit((string) $device['fingerprint'], 80, '') : null,
             'boot_time' => isset($env['boot_time']) ? (int) $env['boot_time'] : null,

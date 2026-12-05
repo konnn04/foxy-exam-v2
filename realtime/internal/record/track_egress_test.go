@@ -36,7 +36,7 @@ func TestHTTPEgressStartTrackUsesTrackEgress(t *testing.T) {
 	defer srv.Close()
 
 	e := NewHTTPEgress(srv.URL, "key", "secret", S3Output{Bucket: "b"})
-	id, err := e.StartTrack(context.Background(), "exam-7", "attempt-3", true, "recordings/7/3/screen-1.webm")
+	id, err := e.StartTrack(context.Background(), "exam-7", "attempt-3", SourceScreen, "recordings/7/3/screen-1.webm")
 	if err != nil || id != "EG_1" {
 		t.Fatalf("StartTrack = %q, %v", id, err)
 	}
@@ -82,7 +82,7 @@ func TestHTTPEgressCameraNeverFallsBackToScreen(t *testing.T) {
 	}))
 	defer srv.Close()
 	e := NewHTTPEgress(srv.URL, "key", "secret", S3Output{})
-	if _, err := e.StartTrack(context.Background(), "exam-7", "attempt-3", false, "x.webm"); err == nil {
+	if _, err := e.StartTrack(context.Background(), "exam-7", "attempt-3", SourceCamera, "x.webm"); err == nil {
 		t.Fatal("camera recording of a candidate without a camera track must fail")
 	}
 }

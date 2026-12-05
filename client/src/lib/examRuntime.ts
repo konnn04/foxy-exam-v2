@@ -9,13 +9,14 @@ import { PhoneFeed, type PhoneState } from "./phoneFeed";
 import { bypass } from "./dev";
 import { useExamGuard } from "./examGuard";
 import { getLobbyMedia, releaseLobbyMedia, savePendingExam, setLobbyMedia } from "./lobbyMedia";
-import { LiveKitPublisher, explain, failureText, getPreferredCamera, onTrackEnded, openCamera, openScreen, stopStream } from "./media";
+import { LiveKitPublisher, explain, failureText, getPreferredCamera, onTrackEnded, openCamera, openMic, openScreen, stopStream } from "./media";
 import { RealtimeClient, type RtCommand, type RtStatus } from "./realtime";
 import { releaseEvidence, shootClip, startFrameCache } from "./evidence";
-import { clipRecorderActive, startClipRecorder, stopClipRecorder } from "./clipRecorder";
+import { clipRecorderActive, setClipLoad, startClipRecorder, stopClipRecorder } from "./clipRecorder";
 import { systemLoad } from "./sysinfo";
 import { FaceMonitor, type VisionSample } from "./vision";
 import { isLookingAway } from "./vision-core";
+import { noteVision } from "./behaviour";
 import { isVirtualCamera } from "./environment";
 import { translate, useI18n } from "./i18n";
 
@@ -206,8 +207,13 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           gotSample = true;
           setSample(s);
           client.setState({ attention: s.attention, faces: s.faces });
+          noteVision({ attention: s.attention, faces: s.faces, lookingAway: s.faces === 1 && isLookingAway(s) });
         },
-        (e) => guard.report(e.kind, e.severity, e.message, { seconds: e.seconds }),
+        (e) => {
+          // with the object AI on, people are counted by the server on the whole body (a covered face cannot hide one)
+          if (e.kind === "MULTIPLE_PEOPLE" && cfgRef.current?.ai_objects) return;
+          guard.report(e.kind, e.severity, e.message, { seconds: e.seconds });
+        },
       );
       try {
         // detection that keeps failing, or never produces a single reading, must say so instead of showing "starting…" forever
@@ -429,7 +435,13 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
       setCameraStream(media.camera);
       watchTracks();
       window.clearInterval(loadTimer.current);
-      const sample = () => void systemLoad().then((l) => client.setState({ cpu: l.cpu, ram: l.ram })).catch(() => undefined);
+      const sample = () =>
+        void systemLoad()
+          .then((l) => {
+            client.setState({ cpu: l.cpu, ram: l.ram });
+            setClipLoad(l.cpu);
+          })
+          .catch(() => undefined);
       sample();
       loadTimer.current = window.setInterval(sample, 5000);
       if (cfgRef.current?.violation_clips && live) {
@@ -448,6 +460,16 @@ export function useExamRuntime(config: Partial<MonitoringConfig> | null | undefi
           const pub = new LiveKitPublisher(setMediaState);
           await pub.connect(lk);
           if (media.camera) await pub.publish("camera", media.camera);
+          if (cfgRef.current?.record_audio) {
+            try {
+              const mic = media.mic?.active ? media.mic : await openMic();
+              setLobbyMedia({ mic });
+              await pub.publishMic(mic);
+              diag("livekit: microphone published (recorded)");
+            } catch (err) {
+              diag(`livekit: microphone not available: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          }
           if (media.screen) {
             await pub.publish("screen", media.screen);
             await pub.publishAudio(media.screen);

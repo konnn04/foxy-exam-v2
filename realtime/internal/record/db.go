@@ -21,6 +21,8 @@ const (
 	KindEvidence = "evidence"
 	// KindCamera2 is the phone used as an extra camera (recorded from its own private room).
 	KindCamera2 = "camera2"
+	// KindAudio is the candidate's microphone (Opus, recorded on its own track next to the camera).
+	KindAudio = "audio"
 
 	StatusRecording     = "recording"
 	StatusPendingUpload = "pending_upload"

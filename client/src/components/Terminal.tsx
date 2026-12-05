@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CornerDownLeft, Square, Trash2 } from "lucide-react";
 import { cx, Tip } from "./ui";
+import { translate as t } from "../lib/i18n";
 import type { SessionExit, TermChunk } from "../lib/runner";
 
 const COLOR: Record<TermChunk["kind"], string> = {
@@ -42,16 +43,16 @@ export function Terminal({
   }, [running]);
 
   const status = running
-    ? "đang chạy"
+    ? t("term.running")
     : exit
       ? exit.phase === "killed"
-        ? "đã dừng"
+        ? t("term.killed")
         : exit.phase === "timeout"
-          ? "quá thời gian"
+          ? t("term.timeout")
           : exit.phase === "compile"
-            ? "lỗi biên dịch"
-            : `kết thúc · mã ${exit.exit_code ?? "?"} · ${exit.millis}ms`
-      : "sẵn sàng";
+            ? t("term.compileError")
+            : t("term.exited", { code: exit.exit_code ?? "?", ms: exit.millis })
+      : t("term.ready");
 
   return (
     <div className={cx("flex min-h-0 flex-col bg-[#14151a] font-mono text-xs", className)}>
@@ -61,27 +62,27 @@ export function Terminal({
         <span className="ml-auto flex items-center gap-1">
           {running && (
             <>
-              <Tip label="Kết thúc nhập (Ctrl+D)" side="top">
+              <Tip label={t("term.eof")} side="top">
                 <button type="button" onClick={onEof} className="rounded px-1.5 py-0.5 hover:bg-white/10">
                   EOF
                 </button>
               </Tip>
-              <Tip label="Dừng chương trình" side="top">
-                <button type="button" onClick={onKill} className="rounded p-1 text-[#ff8a80] hover:bg-white/10" aria-label="Dừng">
+              <Tip label={t("term.kill")} side="top">
+                <button type="button" onClick={onKill} className="rounded p-1 text-[#ff8a80] hover:bg-white/10" aria-label={t("term.killShort")}>
                   <Square size={11} />
                 </button>
               </Tip>
             </>
           )}
-          <Tip label="Xoá màn hình" side="top">
-            <button type="button" onClick={onClear} className="rounded p-1 hover:bg-white/10" aria-label="Xoá">
+          <Tip label={t("term.clear")} side="top">
+            <button type="button" onClick={onClear} className="rounded p-1 hover:bg-white/10" aria-label={t("term.clearShort")}>
               <Trash2 size={11} />
             </button>
           </Tip>
         </span>
       </div>
       <div ref={body} className="selectable min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-all px-3 py-2 leading-relaxed" onClick={() => input.current?.focus()}>
-        {chunks.length === 0 && <span className="text-[#6a6a6a]">Nhấn “Chạy” để biên dịch và chạy. Chương trình đọc dữ liệu bạn gõ ở đây.</span>}
+        {chunks.length === 0 && <span className="text-[#6a6a6a]">{t("term.hint")}</span>}
         {chunks.map((c, i) => (
           <span key={i} className={COLOR[c.kind]}>
             {c.text}

@@ -272,6 +272,47 @@ function Player({
   );
 }
 
+/** The recorded microphone, slaved to the shared clock like the videos; it carries the sound when it exists. */
+function SyncedAudio({ rec, clock, scrubbing, audio }: { rec: RecordingInfo; clock: Clock; scrubbing: boolean; audio: Audio }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const started = rec.started_at ?? null;
+  const inside = started !== null && clock.t !== null && clock.t >= started && (!rec.ended_at || clock.t <= rec.ended_at + 2000);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.muted = audio.muted || audio.volume === 0;
+    el.volume = audio.volume;
+  }, [audio]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || started === null || clock.t === null) return;
+    el.playbackRate = clock.rate;
+    if (!inside) {
+      el.pause();
+      return;
+    }
+    const want = Math.max(0, (clock.t - started) / 1000);
+    const apply = () => {
+      if (Math.abs(el.currentTime - want) > DRIFT_S) {
+        try {
+          el.currentTime = want;
+        } catch {
+          // ignore unbuffered seek error
+        }
+      }
+      const shouldPlay = clock.playing && !scrubbing;
+      if (shouldPlay && el.paused) void el.play().catch(() => undefined);
+      if (!shouldPlay && !el.paused) el.pause();
+    };
+    if (el.readyState >= 1) apply();
+    else el.addEventListener('loadedmetadata', apply, { once: true });
+  }, [rec.id, started, clock.t, clock.playing, clock.rate, inside, scrubbing]);
+
+  return rec.url ? <audio ref={ref} src={rec.url} crossOrigin="anonymous" preload="metadata" className="hidden" /> : null;
+}
+
 const mmss = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -373,7 +414,7 @@ export function SessionMedia({
   const byKind = useMemo(() => {
     const ready = items.filter((r) => r.status === 'ready' || r.status === 'recording' || r.status === 'pending_upload');
     const sort = (k: string) => ready.filter((r) => r.kind === k).sort((a, b) => (a.started_at ?? a.created_at) - (b.started_at ?? b.created_at));
-    return { camera: sort('camera'), screen: sort('screen'), camera2: sort('camera2') };
+    return { camera: sort('camera'), screen: sort('screen'), camera2: sort('camera2'), audio: sort('audio') };
   }, [items]);
 
   const asked = {
@@ -399,7 +440,9 @@ export function SessionMedia({
   const to = spans.length ? Math.max(...spans.map((x) => x.to)) : 0;
   const leadKey = shown.find((x) => x.rec?.url && x.rec.started_at && clock.t !== null && clock.t >= x.rec.started_at && (!x.rec.ended_at || clock.t <= x.rec.ended_at))?.key;
   const move = (deltaMs: number) => setClock((c) => ({ ...c, t: Math.min(to, Math.max(from, (c.t ?? from) + deltaMs)) }));
-  const soundKey: StreamKey = shown.some((s) => s.key === 'camera') ? 'camera' : (shown[0]?.key ?? 'camera');
+  const micRec = pick(byKind.audio, clock.t ?? atMs);
+  // the microphone has its own recording; videos are silent (the screen share may still carry system sound)
+  const soundKey: StreamKey | null = micRec ? null : shown.some((s) => s.key === 'camera') ? 'camera' : (shown[0]?.key ?? 'camera');
 
   const download = async (rec: RecordingInfo) => {
     setClipError('');
@@ -494,7 +537,7 @@ export function SessionMedia({
           {mmss(position - from)} / {mmss(to - from)}
         </span>
         <span className="flex items-center gap-1">
-          <Hint text={audio.muted ? 'Bật tiếng (âm thanh từ camera chính)' : 'Tắt tiếng'}>
+          <Hint text={audio.muted ? (micRec ? 'Bật tiếng (bản ghi âm micro)' : 'Bật tiếng') : 'Tắt tiếng'}>
             <button type="button" aria-label={audio.muted ? 'Bật tiếng' : 'Tắt tiếng'} className="rounded p-1 hover:bg-muted" onClick={() => setAudio((a) => ({ ...a, muted: !a.muted }))}>
               <VolumeIcon className="size-4" />
             </button>
@@ -541,6 +584,7 @@ export function SessionMedia({
 
   return (
     <div ref={containerRef} className={cn('flex flex-col gap-3', isFullscreen && 'overflow-y-auto bg-background p-4')}>
+      {micRec && !isLive && <SyncedAudio rec={micRec} clock={clock} scrubbing={scrubbing} audio={audio} />}
       {(running || tiles.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
           <div className="flex items-center gap-1.5">

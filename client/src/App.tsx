@@ -9,6 +9,7 @@ import { AppWindow } from "./lib/windowNav";
 import DialogHost from "./components/Dialogs";
 import { dialog, errorText } from "./lib/dialog";
 import { diag } from "./lib/diag";
+import { translate } from "./lib/i18n";
 import { bypass, IS_DEV } from "./lib/dev";
 
 /**
@@ -38,8 +39,8 @@ function App() {
       console.error(`[app] ${title}`, err);
       void dialog.alert({ title, text: errorText(err), tone: "danger" });
     };
-    const onError = (e: ErrorEvent) => show("Có lỗi không mong muốn", e.error ?? e.message);
-    const onRejection = (e: PromiseRejectionEvent) => show("Thao tác thất bại", e.reason);
+    const onError = (e: ErrorEvent) => show(translate("common.unexpectedError"), e.error ?? e.message);
+    const onRejection = (e: PromiseRejectionEvent) => show(translate("common.actionFailed"), e.reason);
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {

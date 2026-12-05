@@ -194,5 +194,10 @@
   "main.toSignIn": "Back to sign in",
   "notice.absent": "You were disconnected for more than 5 minutes and marked absent; your answers so far were submitted.",
   "notice.force_ended": "A proctor has suspended your exam session.",
-  "notice.ended": "The exam session has ended."
+  "notice.ended": "The exam session has ended.",
+  "main.state.inProgress": "In progress",
+  "main.state.open": "Open",
+  "main.state.missed": "Missed",
+  "main.state.score": "{n} pts",
+  "main.state.submitted": "Submitted"
 }

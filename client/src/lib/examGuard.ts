@@ -1,6 +1,7 @@
 import { collectEvidence, evidenceDue, EVIDENCE_SOURCE, shootClip, type EvidenceSet } from "./evidence";
 import { clipRecorderActive } from "./clipRecorder";
 import { SpeechDetector } from "./speech";
+import { drainBehaviour, keyRhythm, noteFocus, resetBehaviour } from "./behaviour";
 import { systemLoad } from "./sysinfo";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -163,7 +164,8 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
         ram?: number;
         mouse_clicks?: [number, number, number, number][];
         mouse_count?: number;
-      } = {};
+        [behaviour: string]: unknown;
+      } = { ...drainBehaviour(), ...keyRhythm(downs.filter((e) => !e.injected).map((e) => e.t)) };
       if (injected > 0) {
         flags.bulk_insert = true;
         flags.chars_count = injected;
@@ -346,7 +348,7 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
     }, 3000);
     on(() => window.clearInterval(devtools));
 
-    // sustained speech when the exam asks for the microphone; only the level is analysed, nothing is recorded or sent
+    // sustained speech when the exam asks for the microphone; analysed here (recording, when on, is the runtime's job)
     if (micRequired.current) {
       const speech = new SpeechDetector();
       void speech.start(() => record("SPEECH_DETECTED", "MEDIUM", "Phát hiện tiếng nói kéo dài")).catch(() => undefined);
@@ -366,8 +368,15 @@ export function useExamGuard(config: Partial<MonitoringConfig> | null | undefine
 
     // presence signals for the proctor dashboard: window focus + fullscreen, sent with every heartbeat
     rt?.setState({ focus: document.hasFocus(), fullscreen: !lockdownOn() });
-    const onFocus = () => rt?.setState({ focus: true });
-    const onBlur = () => rt?.setState({ focus: false });
+    resetBehaviour();
+    const onFocus = () => {
+      noteFocus(true);
+      rt?.setState({ focus: true });
+    };
+    const onBlur = () => {
+      noteFocus(false);
+      rt?.setState({ focus: false });
+    };
     window.addEventListener("focus", onFocus);
     window.addEventListener("blur", onBlur);
     on(() => window.removeEventListener("focus", onFocus));

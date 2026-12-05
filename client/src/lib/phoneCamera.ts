@@ -133,6 +133,27 @@ export function usePhoneCamera(examId: number) {
     }
   }, [examId, leave]);
 
+  // the phone checks its own placement every few seconds: show its latest result here
+  useEffect(() => {
+    if (link !== "connected") return;
+    let last = "";
+    const poll = () =>
+      void getMobileViewer(examId)
+        .then((r) => {
+          const l = r.data?.layout;
+          if (!l?.checked_at || l.checked_at === last) return;
+          last = l.checked_at;
+          const t = phoneTelemetry.current;
+          if (t?.visibility === "hidden" || t?.type === "PHONE_SCREEN_OFF") return; // a phone that went dark stays "bad"
+          setLayout(l.ok ? "ok" : "bad");
+          setLayoutMessage(l.message);
+        })
+        .catch(() => {});
+    poll();
+    const timer = window.setInterval(poll, 4000);
+    return () => window.clearInterval(timer);
+  }, [link, examId]);
+
   /** Is the candidate (and the laptop) visible in the phone's picture? Checked by the server's object service + local sensor check. */
   const checkLayout = useCallback(async () => {
     const v = video.current;

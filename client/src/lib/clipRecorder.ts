@@ -7,19 +7,32 @@ import { clipProfile } from "./media";
  * MediaRecorder output is only playable from its first chunk, so a rolling "last 5 seconds" is made of two recorders
  * per source that restart every RUN_MS, shifted by half a run. At a violation the OLDER one (5..10 s of footage already
  * in it) is kept running for POST_MS more and then stopped: the file holds PRE (>= 5 s) before and POST (5 s) after.
- * The streams are cloned and scaled down first so the live publishing is untouched.
+ * The streams are cloned and scaled down first so the live publishing is untouched; the camera clip carries the
+ * microphone when the exam records audio.
+ *
+ * Cost: two low-resolution VP8 encoders per source (camera 640x360 @ 10 fps, screen 1280x720 @ 5 fps). When the machine
+ * is busy (CPU above HOT_CPU for a few samples) the free-running recorders stop and the clips are skipped until the load
+ * falls under COOL_CPU: the full session recording (server side, no client CPU) still covers the moment.
  */
 const RUN_MS = 10_000;
 const POST_MS = 5_000;
 const MIN_PRE_MS = 4_000;
 const MIN_GAP_MS = 15_000;
+const HOT_CPU = 85;
+const COOL_CPU = 65;
+const HOT_SAMPLES = 3;
 
 type Source = "camera" | "screen";
 
-function mime(): string {
-  for (const m of ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm"]) if (MediaRecorder.isTypeSupported(m)) return m;
+function mime(audio: boolean): string {
+  const list = audio ? ["video/webm;codecs=vp8,opus", "video/webm"] : ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm"];
+  for (const m of list) if (MediaRecorder.isTypeSupported(m)) return m;
   return "";
 }
+
+let hot = false;
+let hotCount = 0;
+let coolCount = 0;
 
 interface Slot {
   rec: MediaRecorder | null;
@@ -65,11 +78,24 @@ class Lane {
     s.held = null;
   }
 
+  /** The machine is overloaded: free-running recorders stop now (a held one finishes its clip). */
+  cool() {
+    this.slots.forEach((s, i) => {
+      if (s.held) return;
+      this.halt(s);
+      this.spawn(i, 5000);
+    });
+  }
+
   private spawn(i: number, delay: number) {
     const s = this.slots[i];
     window.clearTimeout(s.timer);
     s.timer = window.setTimeout(() => {
       if (!this.alive) return;
+      if (hot) {
+        this.spawn(i, 5000);
+        return;
+      }
       const stream = getLobbyMedia()[this.source];
       if (!stream?.active || !stream.getVideoTracks().length) {
         this.spawn(i, 2000); // the source is not running (yet): look again soon
@@ -77,10 +103,12 @@ class Lane {
       }
       try {
         const clone = new MediaStream(stream.getVideoTracks().map((t) => t.clone()));
+        const mic = this.source === "camera" ? getLobbyMedia().mic?.getAudioTracks()[0] : undefined;
+        if (mic && mic.readyState === "live") clone.addTrack(mic.clone());
         const profile = clipProfile(this.source);
         clone.getVideoTracks().forEach((t) => void t.applyConstraints(profile.constraints).catch(() => undefined));
-        const type = mime();
-        const rec = new MediaRecorder(clone, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: profile.bitrate });
+        const type = mime(clone.getAudioTracks().length > 0);
+        const rec = new MediaRecorder(clone, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: profile.bitrate, ...(mic ? { audioBitsPerSecond: 32_000 } : {}) });
         s.chunks = [];
         s.clone = clone;
         s.rec = rec;
@@ -166,13 +194,32 @@ export function stopClipRecorder() {
   lanes = [];
   bySource.clear();
   lastClip = 0;
+  hot = false;
+  hotCount = coolCount = 0;
 }
 
 export const clipRecorderActive = () => lanes.length > 0;
 
+/** The machine's CPU load (percent), sampled every few seconds by the exam runtime: clips pause while it stays high. */
+export function setClipLoad(cpu: number) {
+  if (!Number.isFinite(cpu)) return;
+  if (cpu >= HOT_CPU) {
+    coolCount = 0;
+    if (!hot && ++hotCount >= HOT_SAMPLES) {
+      hot = true;
+      lanes.forEach((l) => l.cool());
+    }
+  } else if (cpu < COOL_CPU) {
+    hotCount = 0;
+    if (hot && ++coolCount >= HOT_SAMPLES) hot = false;
+  }
+}
+
+export const clipsPausedForLoad = () => hot;
+
 /** Clip of the camera and the screen around now; null when the recorder is off, still too young, or a clip was just taken. */
 export async function captureClip(): Promise<ClipResult | null> {
-  if (lanes.length === 0) return null;
+  if (lanes.length === 0 || hot) return null;
   const now = Date.now();
   // a violation inside the window of the clip being taken shares that clip; otherwise keep a gap between clips
   const sharing = lanes.some((l) => l.isHeld(now));
