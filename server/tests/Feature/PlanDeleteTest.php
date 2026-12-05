@@ -68,4 +68,18 @@ class PlanDeleteTest extends TestCase
             ->post("/admin/plans/{$plan->id}/update", ['name' => 'TEMP', 'display_name' => 'Tạm 2', 'price' => 2000, 'max_exams_per_month' => 5, 'max_students_per_exam' => 50, 'storage_limit_gb' => 1])
             ->assertSessionHas('saved', 'Đã lưu thay đổi');
     }
+
+    public function test_the_form_can_stop_selling_a_plan_but_never_the_free_one(): void
+    {
+        $plan = $this->plan();
+        $form = ['display_name' => 'Tạm', 'price' => 1000, 'max_exams_per_month' => 5, 'max_students_per_exam' => 50, 'storage_limit_gb' => 1];
+        $this->actingAs($this->root)->post("/admin/plans/{$plan->id}/update", $form + ['is_active' => false])->assertRedirect();
+        $this->assertFalse($plan->fresh()->is_active);
+        $this->actingAs($this->root)->post("/admin/plans/{$plan->id}/update", $form)->assertRedirect();
+        $this->assertFalse($plan->fresh()->is_active, 'a form without the flag keeps the current state');
+
+        $free = Plan::where('name', 'FREE')->firstOrFail();
+        $this->actingAs($this->root)->post("/admin/plans/{$free->id}/update", $form + ['is_active' => false])->assertRedirect();
+        $this->assertTrue($free->fresh()->is_active);
+    }
 }

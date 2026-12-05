@@ -728,6 +728,7 @@ Route::middleware(['auth'])->group(function () {
             'storage_limit_gb' => ['required', 'integer', 'min:1'],
             'has_ai_proctoring' => ['nullable', 'boolean'],
             'has_code_replay' => ['nullable', 'boolean'],
+            'is_active' => ['nullable', 'boolean'],
         ]);
 
         Plan::create([
@@ -741,8 +742,9 @@ Route::middleware(['auth'])->group(function () {
             'storage_limit_gb' => $validated['storage_limit_gb'],
             'has_ai_proctoring' => $validated['has_ai_proctoring'] ?? false,
             'has_code_replay' => $validated['has_code_replay'] ?? false,
-            'is_active' => true,
+            'is_active' => $validated['is_active'] ?? true,
         ]);
+        \Illuminate\Support\Facades\Cache::forget('public_facts.plans');
 
         return redirect('/admin/saas-plans');
     });
@@ -761,6 +763,7 @@ Route::middleware(['auth'])->group(function () {
             'storage_limit_gb' => ['required', 'integer', 'min:1'],
             'has_ai_proctoring' => ['nullable', 'boolean'],
             'has_code_replay' => ['nullable', 'boolean'],
+            'is_active' => ['nullable', 'boolean'],
         ]);
 
         $plan->update([
@@ -773,7 +776,9 @@ Route::middleware(['auth'])->group(function () {
             'storage_limit_gb' => $validated['storage_limit_gb'],
             'has_ai_proctoring' => $validated['has_ai_proctoring'] ?? false,
             'has_code_replay' => $validated['has_code_replay'] ?? false,
+            'is_active' => $plan->name === 'FREE' ? true : ($validated['is_active'] ?? $plan->is_active), // FREE is the sign-up default
         ]);
+        \Illuminate\Support\Facades\Cache::forget('public_facts.plans');
 
         return redirect('/admin/saas-plans');
     });

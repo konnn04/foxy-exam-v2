@@ -42,8 +42,9 @@ type PlanForm = {
   storage_limit_gb: number;
   has_ai_proctoring: boolean;
   has_code_replay: boolean;
+  is_active: boolean;
 };
-const EMPTY: PlanForm = { name: '', display_name: '', price: 990000, max_exams_per_month: 20, exam_credits_per_cycle: null, ai_credits_per_cycle: 100, max_students_per_exam: 100, storage_limit_gb: 25, has_ai_proctoring: true, has_code_replay: true };
+const EMPTY: PlanForm = { name: '', display_name: '', price: 990000, max_exams_per_month: 20, exam_credits_per_cycle: null, ai_credits_per_cycle: 100, max_students_per_exam: 100, storage_limit_gb: 25, has_ai_proctoring: true, has_code_replay: true, is_active: true };
 const optionalInt = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.floor(Number(v) || 0)));
 const examAllowance = (p: Pick<PlanItem, 'exam_credits_per_cycle' | 'max_exams_per_month'>) => p.exam_credits_per_cycle ?? p.max_exams_per_month;
 const aiAllowance = (p: Pick<PlanItem, 'ai_credits_per_cycle' | 'name'>) => p.ai_credits_per_cycle ?? (p.name === 'FREE' ? 5 : 30);
@@ -78,6 +79,7 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
             storage_limit_gb: plan.storage_limit_gb,
             has_ai_proctoring: plan.has_ai_proctoring,
             has_code_replay: plan.has_code_replay,
+            is_active: plan.is_active !== false,
           },
     );
     setEditing(plan);
@@ -212,6 +214,7 @@ function PlatformPlans({ plans, invoices = [], isSuperAdmin }: SaasPlansTabProps
           items={[
             { key: 'ai', label: 'Giám sát AI', desc: 'Xác thực khuôn mặt, phát hiện vật cấm', checked: form.has_ai_proctoring, onChange: (v) => setForm({ ...form, has_ai_proctoring: v }) },
             { key: 'replay', label: 'Xem lại quá trình gõ code', desc: 'Phát lại quá trình gõ code của thí sinh', checked: form.has_code_replay, onChange: (v) => setForm({ ...form, has_code_replay: v }) },
+            ...(form.name === 'FREE' ? [] : [{ key: 'active', label: 'Đang mở bán', desc: 'Tắt để ẩn gói khỏi trang bảng giá và trợ lý AI. Tổ chức đang dùng gói không bị ảnh hưởng.', checked: form.is_active, onChange: (v: boolean) => setForm({ ...form, is_active: v }) }]),
           ]}
         />
       </Modal>
