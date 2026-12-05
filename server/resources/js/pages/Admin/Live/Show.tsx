@@ -13,6 +13,8 @@ import { LiveFeed } from '@/components/foxy/live-feed';
 import { useDialog } from '@/components/foxy/dialogs';
 import { AttemptChat } from '@/components/foxy/attempt-chat';
 import { aiLockText, type AiLock } from '@/components/foxy/exam-form';
+import { CompactFeed, HubChips } from '@/components/foxy/live-compact';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 interface LiveAttempt {
   id: number;
@@ -235,7 +237,8 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
   ];
 
   return (
-    <AdminLayout
+    <TooltipProvider delayDuration={200}>
+      <AdminLayout
       user={user}
       teams={teams}
       currentTab="live"
@@ -438,15 +441,13 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
                           ))}
                         </div>
                       )}
-                      <div className="flex justify-between font-mono text-[11px] text-muted-foreground">
-                        <span>{s.state === 'done' ? 'đã nộp' : s.ops_per_min != null ? `${s.ops_per_min} op/m` : '— op/m'}</span>
-                        <span>
-                          {hubLive && s.hub
-                            ? `${s.hub.latency_ms ?? '—'} ms${s.hub.attention != null ? ` · tập trung ${s.hub.attention}%` : ''}${s.hub.faces != null && s.hub.faces !== 1 ? ` · ${s.hub.faces} mặt` : ''}${s.hub.cpu != null ? ` · CPU ${s.hub.cpu}%` : ''}${s.hub.ram != null ? ` · RAM ${s.hub.ram}%` : ''}${s.hub.camera === false ? ' · mất cam' : ''}${s.hub.screen === false ? ' · mất màn hình' : ''}`
-                            : s.last_activity_at
-                              ? `sự kiện ${timeAgo(s.last_activity_at)}`
-                              : ''}
-                        </span>
+                      <div className="flex items-start justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+                        <span className="shrink-0">{s.state === 'done' ? 'đã nộp' : s.ops_per_min != null ? `${s.ops_per_min} op/m` : '— op/m'}</span>
+                        {hubLive && s.hub && s.state !== 'done' ? (
+                          <HubChips hub={s.hub} />
+                        ) : (
+                          <span className="truncate">{s.last_activity_at ? timeAgo(s.last_activity_at) : ''}</span>
+                        )}
                       </div>
                       {hubLive && s.state !== 'done' && (
                         <div className="flex flex-wrap gap-1.5 pt-0.5" onClick={(e) => e.stopPropagation()}>
@@ -527,29 +528,7 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
           </div>
           <div className="max-h-[640px] overflow-y-auto">
             {feed.length === 0 && <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">Chưa có sự kiện vi phạm.</div>}
-            {feed.map((f) => {
-              const sev = severityOf(f.severity);
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => router.visit(`/admin/attempts/${f.attempt_id}?violation=${f.id}`)}
-                  className="flex w-full cursor-pointer gap-2.5 border-b border-border px-4 py-2.5 text-left last:border-b-0 hover:bg-surface"
-                >
-                  <span className="w-[52px] shrink-0 pt-0.5 font-mono text-[11px] text-muted-foreground">{hhmmss(f.timestamp)}</span>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <Pill tone={sev.tone} size="sm" mono>
-                      {f.type}
-                    </Pill>
-                    <span className="text-[13px]">
-                      {violationLabel(f.type)}
-                      {violationDetail(f.details) && <span className="text-muted-foreground"> · {violationDetail(f.details)}</span>}
-                    </span>
-                    <span className="text-xs text-muted-foreground">{f.student_name}</span>
-                  </div>
-                </button>
-              );
-            })}
+            <CompactFeed feed={feed} />
             {violationFeed.hasMore && (
               <div ref={violationFeed.sentinel} className="py-3 text-center text-xs text-muted-foreground">
                 Đang tải thêm…
@@ -586,6 +565,7 @@ export default function LiveShow({ user, teams, exam, attempts, feed: feedHead }
           {count('coding') + count('flagged') + count('offline')} thí sinh vẫn đang trong phòng.
         </div>
       </Modal>
-    </AdminLayout>
+      </AdminLayout>
+    </TooltipProvider>
   );
 }

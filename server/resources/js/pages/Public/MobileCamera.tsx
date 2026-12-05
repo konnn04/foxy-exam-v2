@@ -1,6 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { Room, RoomEvent, Track } from 'livekit-client';
-import { CheckCircle2, Compass, Loader2, Lock, MonitorOff, PowerOff, RotateCw, SwitchCamera, TriangleAlert, Video } from 'lucide-react';
+import { Check, CheckCircle2, Compass, Grid3x3, Hand, Laptop, Loader2, Lock, MonitorOff, PowerOff, RotateCw, SwitchCamera, TriangleAlert, User, Video, X, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createUpright, stanceFromGravity, type Stance, type Upright } from '@/lib/upright-camera';
 
@@ -9,6 +9,19 @@ type Phase = 'intro' | 'starting' | 'live' | 'ended' | 'error';
 interface Exchange {
   state: 'lobby' | 'exam';
   livekit: { url: string; token: string; room: string } | null;
+}
+
+/** Standing angle of the phone from the desk: 90 = upright, 0 = flat. 55° or more lets the camera see the candidate and the laptop. */
+const TILT_MIN = 55;
+
+function Check1({ ok, icon: Icon, label }: { ok: boolean | null; icon: LucideIcon; label: string }) {
+  return (
+    <span className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${ok === null ? 'bg-zinc-800 text-zinc-400' : ok ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+      <Icon className="size-3.5" />
+      {label}
+      {ok !== null && (ok ? <Check className="size-3" /> : <X className="size-3" />)}
+    </span>
+  );
 }
 
 const api = (token: string, path: string) => `/api/v1/public/mobile-camera/${token}/${path}`;
@@ -44,7 +57,10 @@ export default function MobileCamera({ token }: { token: string }) {
   const [phase, setPhase] = useState<Phase>('intro');
   const [exam, setExam] = useState(false);
   const [message, setMessage] = useState('');
-  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  // the front camera by default: the candidate sees the preview on the phone's screen while placing it
+  const [facing, setFacing] = useState<'environment' | 'user'>('user');
+  const [tilt, setTilt] = useState<number | null>(null);
+  const [grid, setGrid] = useState(true);
   const [portrait, setPortrait] = useState(false);
   const [tiltWarning, setTiltWarning] = useState<string | null>(null);
   /** the accelerometer says the phone is being moved / held (it must stand still on the desk) */
@@ -148,6 +164,11 @@ export default function MobileCamera({ token }: { token: string }) {
       const cur: [number, number, number] = [a.x, a.y, a.z];
       const st = stanceFromGravity(a.x, a.y, a.z);
       if (st) stance.current = st;
+      const g = Math.hypot(a.x, a.y, a.z);
+      if (g > 5) {
+        const deg = Math.round((Math.acos(Math.min(1, Math.abs(a.z) / g)) * 180) / Math.PI);
+        setTilt((t) => (t === null || Math.abs(t - deg) >= 3 ? deg : t));
+      }
       if (last) {
         const d = Math.hypot(cur[0] - last[0], cur[1] - last[1], cur[2] - last[2]);
         level = level * 0.85 + d * 0.15;
@@ -360,6 +381,14 @@ export default function MobileCamera({ token }: { token: string }) {
 
   useEffect(() => () => stopAll(), [stopAll]);
 
+  const placed = { landscape: !portrait, tilt: tilt === null ? null : tilt >= TILT_MIN, still: !moving };
+  const placedOk = placed.landscape && placed.tilt !== false && placed.still && !tiltWarning;
+  const wasOk = useRef(false);
+  useEffect(() => {
+    if (phase === 'live' && placedOk && !wasOk.current) navigator.vibrate?.([40, 60, 40]);
+    wasOk.current = placedOk;
+  }, [placedOk, phase]);
+
   const flip = () => {
     if (exam) {
       setMessage('Không được tự ý đổi ống kính camera khi đang trong giờ làm bài.');
@@ -375,7 +404,34 @@ export default function MobileCamera({ token }: { token: string }) {
     <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
       <Head title="Camera mở rộng" />
       <div className="relative flex-1 bg-black">
-        <video ref={video} playsInline muted className="size-full max-h-[calc(100vh-180px)] object-contain" />
+        <div className="relative mx-auto w-fit">
+          <video ref={video} playsInline muted className="block max-h-[calc(100vh-220px)] max-w-full" />
+          {grid && phase === 'live' && (
+            <div className="pointer-events-none absolute inset-0">
+              {/* thirds */}
+              <div className="absolute inset-y-0 left-1/3 border-l border-white/25" />
+              <div className="absolute inset-y-0 left-2/3 border-l border-white/25" />
+              <div className="absolute inset-x-0 top-1/3 border-t border-white/25" />
+              <div className="absolute inset-x-0 top-2/3 border-t border-white/25" />
+              {!exam && (
+                <>
+                  {/* where the candidate and the laptop should sit in the picture */}
+                  <div className="absolute left-[6%] top-[12%] flex h-[62%] w-[30%] flex-col items-center justify-center gap-1 rounded-[40%_40%_12px_12px] border-2 border-dashed border-sky-300/70 text-sky-200">
+                    <User className="size-7" />
+                    <span className="rounded bg-black/50 px-1.5 text-[10px] font-semibold">Bạn + 2 tay</span>
+                  </div>
+                  <div className="absolute bottom-[10%] right-[6%] flex h-[42%] w-[38%] flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-emerald-300/70 text-emerald-200">
+                    <Laptop className="size-7" />
+                    <span className="rounded bg-black/50 px-1.5 text-[10px] font-semibold">Màn hình laptop</span>
+                  </div>
+                  <div className="absolute inset-x-0 top-[78%] border-t-2 border-dashed border-amber-300/60">
+                    <span className="absolute left-2 -translate-y-full rounded bg-black/50 px-1.5 text-[10px] text-amber-200">mép bàn</span>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
         {phase !== 'live' && phase !== 'starting' && <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/90" />}
         {phase === 'live' && (
           <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold">
@@ -384,9 +440,15 @@ export default function MobileCamera({ token }: { token: string }) {
           </span>
         )}
         {phase === 'live' && (
-          <span className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1 text-[11px] text-zinc-300">
-            {facing === 'environment' ? 'Cam sau' : 'Cam trước'} · {portrait ? 'Dọc (Chưa chuẩn)' : 'Ngang (Chuẩn)'}
-          </span>
+          <button
+            type="button"
+            onClick={() => setGrid((g) => !g)}
+            aria-pressed={grid}
+            aria-label="Bật/tắt lưới căn góc"
+            className={`absolute right-3 top-3 grid size-8 place-items-center rounded-full ${grid ? 'bg-white/85 text-black' : 'bg-black/70 text-zinc-300'}`}
+          >
+            <Grid3x3 className="size-4" />
+          </button>
         )}
         {portrait && (phase === 'live' || phase === 'intro') && (
           <div className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-xl bg-amber-500/95 px-3 py-2.5 text-xs font-semibold text-black shadow-lg">
@@ -411,7 +473,8 @@ export default function MobileCamera({ token }: { token: string }) {
           <>
             <h1 className="text-base font-semibold">Camera giám sát phụ (Điện thoại)</h1>
             <ul className="space-y-1 text-sm text-zinc-300">
-              <li>• Đặt điện thoại <b>nằm ngang</b> ở góc bàn, <b>hướng chéo (~90°)</b> thấy rõ bạn, hai tay và màn hình laptop.</li>
+              <li>• Đặt điện thoại <b>nằm ngang</b>, <b>màn hình quay về phía bạn</b> (dùng cam trước) ở góc bàn, hướng chéo thấy rõ bạn, hai tay và màn hình laptop.</li>
+              <li>• Căn theo lưới và khung gợi ý trên màn hình; dải báo bên dưới chuyển xanh khi góc đặt đạt.</li>
               <li>• Cắm sạc. Dùng nút <b>“Tắt màn hình chống chói”</b> bên dưới thay vì bấm nút nguồn khoá máy.</li>
               <li>• <b>Tuyệt đối không</b> khoá màn hình vật lý, không chuyển ứng dụng hoặc đổi camera trong giờ thi.</li>
             </ul>
@@ -424,6 +487,15 @@ export default function MobileCamera({ token }: { token: string }) {
           <p className="flex items-center justify-center gap-2 py-3 text-sm text-zinc-300">
             <Loader2 className="size-4 animate-spin" /> Đang kết nối máy chủ giám sát…
           </p>
+        )}
+        {phase === 'live' && (
+          <div className={`flex flex-wrap items-center gap-1.5 rounded-xl border p-2 ${placedOk ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-amber-500/40 bg-amber-500/10'}`}>
+            <span className={`mr-1 text-xs font-semibold ${placedOk ? 'text-emerald-300' : 'text-amber-300'}`}>{placedOk ? 'Góc đặt đạt' : 'Chưa đạt'}</span>
+            <Check1 ok={placed.landscape} icon={RotateCw} label="Nằm ngang" />
+            <Check1 ok={placed.tilt} icon={Compass} label={tilt === null ? 'Độ dựng' : `Dựng ${tilt}°`} />
+            <Check1 ok={placed.still} icon={Hand} label="Đứng yên" />
+            <span className="ml-auto text-[11px] text-zinc-400">{facing === 'environment' ? 'Cam sau' : 'Cam trước'}</span>
+          </div>
         )}
         {phase === 'live' && (
           <div className="flex items-center gap-3">
